@@ -27,7 +27,7 @@ use std::{
 
 use bevy::math::{Quat, Vec2, Vec3};
 
-use super::{Builder, Lod, MaterialSpec, Part, PlantKind, PlantSpec, build};
+use super::{Builder, Lod, MaterialSpec, Part, PlantKind, PlantSpec, build, season::Change};
 use crate::{
     meshdata::{Anchor, MeshData, TubePoint, Wind},
     rng::Rng,
@@ -394,11 +394,21 @@ fn lay(spec: &PlantSpec, depth: u32, rings: bool) -> Option<Arc<Plan>> {
     let mut sources: Vec<Source> = Vec::new();
     let mut source_of = Vec::with_capacity(parts.len());
     let mut tints = Vec::with_capacity(parts.len());
+    // The season changes the pictures and leaves out what it takes off; where the
+    // cards lie and what they hold on to stays the summer's.
+    let seasons = spec.params.seasons();
+    let mut dropped = Vec::with_capacity(parts.len());
     for part in parts {
         let look = spec.params.look().of(part.name);
-        let paint = look.paint(&part.material.texture);
+        let (texture, drop) = match seasons.change(spec.kind(), part.name, &part.material.texture) {
+            Change::Paint(texture) => (texture, false),
+            Change::Drop => (part.material.texture.clone(), true),
+            Change::Keep => (part.material.texture.clone(), false),
+        };
+        dropped.push(drop);
+        let paint = look.paint(&texture);
         let gradient = look.gradient.is_on().then(|| {
-            let own = linear3(part.material.texture.main_color());
+            let own = linear3(texture.main_color());
             (
                 linear3(look.gradient.color),
                 look.gradient.amount.clamp(0.0, 1.0),
@@ -408,12 +418,10 @@ fn lay(spec: &PlantSpec, depth: u32, rings: bool) -> Option<Arc<Plan>> {
         tints.push(look.tint(&part.mesh, height, &part.material.texture));
         let index = sources
             .iter()
-            .position(|s| {
-                s.spec == part.material.texture && s.paint == paint && s.gradient == gradient
-            })
+            .position(|s| s.spec == texture && s.paint == paint && s.gradient == gradient)
             .unwrap_or_else(|| {
                 sources.push(Source {
-                    spec: part.material.texture.clone(),
+                    spec: texture.clone(),
                     paint,
                     gradient,
                 });
@@ -836,6 +844,9 @@ fn lay(spec: &PlantSpec, depth: u32, rings: bool) -> Option<Arc<Plan>> {
         });
         let first = tris.len();
         for &(part, t, turned) in &card.faces {
+            if dropped[part] {
+                continue;
+            }
             let mesh = &parts[part].mesh;
             let thin = parts[part].material.thin;
             let tint = &tints[part];

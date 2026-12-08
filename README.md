@@ -790,6 +790,48 @@ An oak and a Scots pine at ages 0, 0.35, 0.7 (the preset), 0.85 and 1, each pict
 framed to the plant. The oak is 1.0, 4.6, 9.5, 12.5 and 14.2 m tall, the pine 1.9,
 9.9, 17.4, 20.9 and 23.2 m.
 
+### Seasons
+
+`--season summer|autumn|winter` (and `season` in the MCP tools, `seasons` in a
+parameter file, the Season section of the panel) shows a plant at a time of year.
+Summer is the plant as it grows. A season never changes how the plant grows: it is
+grown as in summer, and only then are colours changed and parts taken off.
+
+![An oak and a red dogwood in summer, autumn and winter](docs/seasons.png)
+
+- **Autumn** turns the leaves to the plant's autumn colour, the edges and tips to a
+  second one (`autumn`, `autumn_edge`, how far they have turned in `turned`). The
+  presets have their species' colours: oak russet, beech copper, birch and linden
+  yellow, maple red, spindle pink, dogwood purple, larch gold, grass straw, bracken
+  rust. The blossoms are over, of trees and herbs alike; nothing else is taken off.
+- **Winter** leaves a deciduous plant bare: leaves, blossoms and fruits go, the
+  fruits not where `fruit_stays` (rowan, hawthorn, the roses, the berry bush,
+  spindle). Cones, seed heads and the organs of the fantasy trees (lanterns, pods,
+  beads, moss) stay. Herbs, grass and ferns stand on dry
+  in `winter`, their flowers gone. Evergreens (conifers, palms, box, holly, privet,
+  broom) do not change. `habit` says which a plant is; by default its kind decides,
+  and the European larch is deciduous.
+
+Every part that stays keeps its mesh, vertex for vertex. Cards keep their places and
+draw their picture in the season's colours, bare in winter; voxels keep their cubes
+and take the season's colours in their palette. They stand for the small branches
+as well as the leaves, so a bare plant's voxels stay, in the colour of its bark. So
+the seasons of one plant can share their geometry:
+
+```sh
+cargo run --release -- export --kind tree --preset oak --cards --seasons
+```
+
+writes `exports/tree_oak_1_summer.gltf`, `_autumn.gltf` and `_winter.gltf`, which
+all read one buffer, `tree_oak_1.bin`, and the textures as PNG files beside them, each
+written once (with `--out "my oak.glb"` the files are `my oak_*.gltf` and the URIs
+inside are percent-encoded). Every level is in each file, so `--lod-files` is refused
+with it, and `--season` is ignored. The autumn file draws the summer one's primitives with other materials, less the
+blossoms; the winter file leaves more out. The export checks that every part is the
+summer one's to the bit and writes nothing if one is not. The wind response, height
+and crown shade stay the summer plant's (they are in the vertices); the weight in
+`extras` is the season's.
+
 ### Stumps, felled trees and fallen trunks
 
 `wood.remains` (`--remains`, trees, bushes, conifers, palms and recipe plants) leaves

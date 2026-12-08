@@ -362,6 +362,20 @@ impl MeshData {
             .sum()
     }
 
+    /// Whether `other` has the same vertices and triangles, to the bit: everything a
+    /// file of the mesh holds.
+    pub fn same_vertices(&self, other: &MeshData) -> bool {
+        self.positions == other.positions
+            && self.normals == other.normals
+            && self.uvs == other.uvs
+            && self.wind == other.wind
+            && self.limb == other.limb
+            && self.indices == other.indices
+            && self.glow == other.glow
+            && self.tint == other.tint
+            && self.shade == other.shade
+    }
+
     pub fn is_empty(&self) -> bool {
         self.indices.is_empty()
     }

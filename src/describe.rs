@@ -16,12 +16,13 @@ use serde_json::Value;
 use crate::plant::PlantSpec;
 
 /// The files that declare what a parameter file holds.
-const SOURCES: [&str; 6] = [
+const SOURCES: [&str; 7] = [
     include_str!("meshdata.rs"),
     include_str!("plant/age.rs"),
     include_str!("plant/mod.rs"),
     include_str!("plant/organs.rs"),
     include_str!("plant/recipe.rs"),
+    include_str!("plant/season.rs"),
     include_str!("texture.rs"),
 ];
 

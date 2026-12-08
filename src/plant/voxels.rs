@@ -32,6 +32,7 @@ use bevy::math::{IVec3, Vec2, Vec3};
 use super::{
     MaterialSpec, Part, Plant, PlantSpec,
     cards::{self, linear, linear3, sample, srgb},
+    season::Change,
 };
 use crate::{
     meshdata::{Limb, MeshData, Wind},
@@ -207,6 +208,10 @@ struct Fill {
     weight: f32,
     /// Colour, linear, times weight.
     colour: [f32; 3],
+    /// The same in the plant's season, see [`Source::season`].
+    turned: [f32; 3],
+    /// What `turned` is weighed by: `weight` less what the season takes off.
+    turned_weight: f32,
     /// Bark of the cluster runs through it.
     wood: bool,
 }
@@ -214,9 +219,25 @@ struct Fill {
 /// The pictures of the parts as `grow` paints them, and their gradients.
 struct Source {
     image: TextureData,
+    /// What the plant's season does to the part's colour. The cells and their places
+    /// in the palette are found from the summer colours, so that every season has the
+    /// same cubes and the same texture coordinates; only the palette's colours are the
+    /// season's.
+    season: Seasonal,
     gradient: Option<([f32; 3], f32, f32)>,
     tints: Vec<f32>,
     bark: bool,
+}
+
+/// What a season does to the colour a part gives the voxels.
+enum Seasonal {
+    /// It shows as in summer.
+    Same,
+    /// It shows with this picture.
+    Picture(Arc<TextureData>),
+    /// The season took it off: it gives no colour. A cell of nothing but such parts
+    /// takes the colour of the bark it holds, or the bark of the plant.
+    Gone,
 }
 
 /// The bark drawn beside the voxels, a triangle at a time with its wind.
@@ -388,20 +409,29 @@ pub(crate) fn plan(
         .max(0.01);
     let mut images: Vec<(texture::TextureSpec, texture::Paint, Arc<TextureData>)> = Vec::new();
     let mut sources = Vec::with_capacity(parts.len());
+    let seasons = spec.params.seasons();
+    let mut picture = |spec: &texture::TextureSpec, paint: texture::Paint| match images
+        .iter()
+        .find(|(s, p, _)| s == spec && *p == paint)
+    {
+        Some((_, _, image)) => image.clone(),
+        None => {
+            let image = Arc::new(texture::render_with(spec, &paint, 128));
+            images.push((spec.clone(), paint, image.clone()));
+            image
+        }
+    };
     for part in &parts {
         let look = spec.params.look().of(part.name);
-        let paint = look.paint(&part.material.texture);
-        let image = match images
-            .iter()
-            .find(|(s, p, _)| *s == part.material.texture && *p == paint)
-        {
-            Some((_, _, image)) => image.clone(),
-            None => {
-                let image = Arc::new(texture::render_with(&part.material.texture, &paint, 128));
-                images.push((part.material.texture.clone(), paint, image.clone()));
-                image
-            }
+        let season = match seasons.change(spec.kind(), part.name, &part.material.texture) {
+            Change::Paint(texture) => Seasonal::Picture(picture(&texture, look.paint(&texture))),
+            // A bare tree's voxels stand for its twigs: the bark in them gives their
+            // colour, the leaves that fell none.
+            Change::Drop => Seasonal::Gone,
+            Change::Keep => Seasonal::Same,
         };
+        let paint = look.paint(&part.material.texture);
+        let image = picture(&part.material.texture, paint);
         let gradient = look.gradient.is_on().then(|| {
             let own = linear3(part.material.texture.main_color());
             (
@@ -412,6 +442,7 @@ pub(crate) fn plan(
         });
         sources.push(Source {
             image: (*image).clone(),
+            season,
             gradient,
             tints: look.tint(&part.mesh, height, &part.material.texture),
             bark: matches!(part.material.texture, texture::TextureSpec::Bark { .. }),
@@ -432,9 +463,15 @@ pub(crate) fn plan(
         });
     let mut cells = CELLS;
     loop {
-        if let Some(mut plan) =
-            voxelize(&recording, &parts, &sources, &wood, height / cells, budget)
-        {
+        if let Some(mut plan) = voxelize(
+            &recording,
+            &parts,
+            &sources,
+            &wood,
+            linear3(bark_colour.map(|c| c as f32 / 255.0)),
+            height / cells,
+            budget,
+        ) {
             plan.bark_colour = bark_colour;
             return Some(Arc::new(plan));
         }
@@ -452,6 +489,7 @@ fn voxelize(
     parts: &[Part],
     sources: &[Source],
     wood: &Wood,
+    bark: [f32; 3],
     cell: f32,
     budget: usize,
 ) -> Option<Plan> {
@@ -545,17 +583,31 @@ fn voxelize(
                     if source.image.masked && texel[3] < 128 {
                         return;
                     }
-                    let mut rgb = [texel[0], texel[1], texel[2]].map(|c| linear(c as f32 / 255.0));
-                    if let Some((colour, amount, own)) = source.gradient {
-                        let k = (tint[0] * w[0] + tint[1] * w[1] + tint[2] * w[2]).clamp(0.0, 1.0)
-                            * amount;
-                        let light = ((0.3 * rgb[0] + 0.55 * rgb[1] + 0.15 * rgb[2])
-                            / own.max(0.004))
-                        .clamp(0.55, 1.5);
-                        for i in 0..3 {
-                            rgb[i] += (colour[i] * light - rgb[i]) * k;
+                    let shade = |texel: [u8; 4]| {
+                        let mut rgb =
+                            [texel[0], texel[1], texel[2]].map(|c| linear(c as f32 / 255.0));
+                        if let Some((colour, amount, own)) = source.gradient {
+                            let k = (tint[0] * w[0] + tint[1] * w[1] + tint[2] * w[2])
+                                .clamp(0.0, 1.0)
+                                * amount;
+                            let light = ((0.3 * rgb[0] + 0.55 * rgb[1] + 0.15 * rgb[2])
+                                / own.max(0.004))
+                            .clamp(0.55, 1.5);
+                            for i in 0..3 {
+                                rgb[i] += (colour[i] * light - rgb[i]) * k;
+                            }
                         }
-                    }
+                        rgb
+                    };
+                    let rgb = shade(texel);
+                    let turned = match &source.season {
+                        Seasonal::Same => Some(rgb),
+                        Seasonal::Picture(image) => Some(shade(sample(
+                            image,
+                            uv[0] * w[0] + uv[1] * w[1] + uv[2] * w[2],
+                        ))),
+                        Seasonal::Gone => None,
+                    };
                     let fill = grid.entry(cell_of(at)).or_default();
                     let shown = if source.bark {
                         fill.wood = true;
@@ -568,6 +620,12 @@ fn voxelize(
                     fill.weight += shown;
                     for i in 0..3 {
                         fill.colour[i] += rgb[i] * shown;
+                    }
+                    if let Some(turned) = turned {
+                        fill.turned_weight += shown;
+                        for i in 0..3 {
+                            fill.turned[i] += turned[i] * shown;
+                        }
                     }
                 };
                 let step = 1.0 / n as f32;
@@ -713,18 +771,25 @@ fn voxelize(
     // the same colours.
     for f in dense.iter().map(|(c, _)| &grid[c]) {
         everything.weight += f.weight;
+        everything.turned_weight += f.turned_weight;
         for i in 0..3 {
             everything.colour[i] += f.colour[i];
+            everything.turned[i] += f.turned[i];
         }
     }
+    // The season's colour of each cell, summed by its place in the palette.
+    let seasonal = sources.iter().any(|s| !matches!(s.season, Seasonal::Same));
+    let mut turned: Vec<([f32; 3], f32)> = Vec::new();
     for c in &cells {
         let mut fill = Fill::default();
         let own = leafy(c);
         for n in neighbours(*c).filter(|n| own.is_none() || n == c) {
             if let Some(f) = leafy(&n).filter(|_| kept.contains(&n)) {
                 fill.weight += f.weight;
+                fill.turned_weight += f.turned_weight;
                 for i in 0..3 {
                     fill.colour[i] += f.colour[i];
+                    fill.turned[i] += f.turned[i];
                 }
             }
         }
@@ -733,10 +798,18 @@ fn voxelize(
         if fill.weight <= 0.0 {
             fill.weight = everything.weight;
             fill.colour = everything.colour;
+            fill.turned_weight = everything.turned_weight;
+            fill.turned = everything.turned;
         }
         let rgb = fill.colour.map(|v| v / fill.weight.max(1e-12));
+        let shown = match () {
+            _ if !seasonal => rgb,
+            _ if fill.turned_weight > 0.0 => fill.turned.map(|v| v / fill.turned_weight),
+            // Everything around it fell: the plant's bark.
+            _ => bark,
+        };
         for i in 0..3 {
-            sum[i] += rgb[i];
+            sum[i] += shown[i];
         }
         // Close colours are one: a level of a few hundred cells needs no more.
         let quantised = rgb.map(|v| ((srgb(v) * 255.0 + 0.5) as u8) & 0xfc);
@@ -745,6 +818,20 @@ fn voxelize(
             colours.len() - 1
         });
         colour_of.insert(*c, index);
+        if seasonal {
+            turned.resize(colours.len(), ([0.0; 3], 0.0));
+            for i in 0..3 {
+                turned[index].0[i] += shown[i];
+            }
+            turned[index].1 += 1.0;
+        }
+    }
+    // In another season each place in the palette takes the mean of its cells'
+    // colours in that season.
+    if seasonal {
+        for (colour, (total, count)) in colours.iter_mut().zip(&turned) {
+            *colour = total.map(|v| (srgb(v / count.max(1.0)) * 255.0 + 0.5) as u8);
+        }
     }
     let count = cells.len() as f32;
     let average = sum.map(|v| srgb(v / count));
