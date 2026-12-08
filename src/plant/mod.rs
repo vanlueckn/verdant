@@ -23,6 +23,7 @@ mod light;
 mod organs;
 pub mod recipe;
 mod remains;
+pub mod season;
 pub(crate) mod voxels;
 mod woody;
 
@@ -31,6 +32,7 @@ pub use cards::CardAtlas;
 pub use collision::{Capsule, Collision, CollisionOptions, Sphere};
 pub use organs::{Beard, Flesh, Fringe, OrganKind, Organs, Strands, Thorns, TipOrgan};
 pub use recipe::{Attach, AxisRule, Grows, LeafRule, Place, RecipeParams};
+pub use season::{LeafHabit, Season, Seasons};
 pub use voxels::{Brick, BrickLevel, Bricks, VoxelPalette};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -209,6 +211,7 @@ impl PlantKind {
             PlantKind::Recipe => PlantParams::Recipe(RecipeParams::preset(i)),
         };
         age::give_presets_growth(self, i, &mut params);
+        season::give_presets_seasons(self, i, &mut params);
         params
     }
 }
@@ -291,6 +294,32 @@ impl PlantParams {
             PlantParams::Palm(p) => &p.look,
             PlantParams::Fern(p) => &p.look,
             PlantParams::Recipe(p) => &p.look,
+        }
+    }
+
+    /// The season it is shown in; a season changes colours and takes parts off,
+    /// never the shape of what stays.
+    pub fn seasons(&self) -> &Seasons {
+        match self {
+            PlantParams::Grass(p) => &p.seasons,
+            PlantParams::Flower(p) => &p.seasons,
+            PlantParams::Bush(p) | PlantParams::Tree(p) => &p.seasons,
+            PlantParams::Conifer(p) => &p.seasons,
+            PlantParams::Palm(p) => &p.seasons,
+            PlantParams::Fern(p) => &p.seasons,
+            PlantParams::Recipe(p) => &p.seasons,
+        }
+    }
+
+    pub fn seasons_mut(&mut self) -> &mut Seasons {
+        match self {
+            PlantParams::Grass(p) => &mut p.seasons,
+            PlantParams::Flower(p) => &mut p.seasons,
+            PlantParams::Bush(p) | PlantParams::Tree(p) => &mut p.seasons,
+            PlantParams::Conifer(p) => &mut p.seasons,
+            PlantParams::Palm(p) => &mut p.seasons,
+            PlantParams::Fern(p) => &mut p.seasons,
+            PlantParams::Recipe(p) => &mut p.seasons,
         }
     }
 
@@ -585,6 +614,10 @@ pub struct GrassParams {
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     #[serde(default)]
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
 }
 
 impl Default for GrassParams {
@@ -592,6 +625,7 @@ impl Default for GrassParams {
         Self {
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
             blades: 60,
             height: 0.45,
             height_variation: 0.45,
@@ -854,6 +888,10 @@ pub struct FlowerParams {
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     #[serde(default)]
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
 }
 
 impl Default for FlowerParams {
@@ -861,6 +899,7 @@ impl Default for FlowerParams {
         Self {
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
             stems: 5,
             height: 0.42,
             height_variation: 0.3,
@@ -1233,6 +1272,10 @@ pub struct WoodyParams {
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     #[serde(default)]
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
     /// Pods, curls, thorns, bristles, hanging strings, swollen wood and strand trunks;
     /// none unless set.
     #[serde(default)]
@@ -1249,6 +1292,7 @@ impl Default for WoodyParams {
         Self {
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
             organs: Organs::default(),
             shoots: 1.0,
             growth: Growth::default(),
@@ -2660,6 +2704,10 @@ pub struct ConiferParams {
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     #[serde(default)]
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
     /// How the crown is built: rings of branches up a leader, or a pine's few long limbs.
     pub habit: ConiferHabit,
     /// The share of branches lost or dead, 0 (a whole crown, the default) to 1. Dead
@@ -2735,6 +2783,7 @@ impl Default for ConiferParams {
         Self {
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
             // Softwood: light, with scaly bark that stays fairly thick up the trunk.
             wood: Wood {
                 density: 850.0,
@@ -3065,6 +3114,10 @@ pub struct PalmParams {
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     #[serde(default)]
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
     /// How the plant changes with age, from a sapling to a very old plant.
     pub growth: Growth,
 }
@@ -3074,6 +3127,7 @@ impl Default for PalmParams {
         Self {
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
             // Palm trunks are fibrous: they bend a long way, and have a thin, even rind.
             wood: Wood {
                 density: 700.0,
@@ -3189,6 +3243,10 @@ pub struct FernParams {
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     #[serde(default)]
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
 }
 
 impl Default for FernParams {
@@ -3196,6 +3254,7 @@ impl Default for FernParams {
         Self {
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
             fronds: 14,
             frond_length: 0.75,
             length_variation: 0.3,
@@ -4171,6 +4230,22 @@ pub struct Plant {
     pub(crate) wood: Vec<Vec<(Vec3, f32)>>,
     /// Where a felled or fallen plant lies, for its levels of detail.
     pub(crate) pose: Option<remains::Pose>,
+    /// The names of the parts the plant's season took off (see [`season`]); empty in
+    /// summer.
+    pub season_took: Vec<&'static str>,
+    /// The light in the crown of the full plant in summer, which shades its lower
+    /// levels in every season; kept only outside summer and with crown shade.
+    pub(crate) summer_crown: Option<SummerCrown>,
+}
+
+/// [`Plant::summer_crown`].
+#[derive(Clone)]
+pub(crate) struct SummerCrown(std::sync::Arc<light::Canopy>);
+
+impl std::fmt::Debug for SummerCrown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SummerCrown")
+    }
 }
 
 impl Plant {
@@ -4187,11 +4262,44 @@ impl Plant {
             mass: self.mass,
             ..grow(&self.spec, lod, Some(self.height), self.pose)
         };
-        // Every level is shaded by the crown of the full plant.
-        if let Some(canopy) = self.crown() {
-            level.shade_crown(&canopy);
+        // Every level is shaded by the crown of the full plant: in winter too, so
+        // that the shade on what stays is the summer's, as its shape is.
+        match &self.summer_crown {
+            Some(SummerCrown(canopy)) => level.shade_crown(canopy),
+            None => {
+                if let Some(canopy) = self.crown() {
+                    level.shade_crown(&canopy);
+                }
+            }
         }
+        level.lay_season();
         level
+    }
+
+    /// Lays the plant's season on its finished parts (see [`season`]): pictures in
+    /// the season's colours, and what it takes off left out. Every part that stays
+    /// keeps its mesh.
+    fn lay_season(&mut self) {
+        let seasons = self.spec.params.seasons();
+        if seasons.is_summer() {
+            return;
+        }
+        let kind = self.spec.kind();
+        let mut took = Vec::new();
+        self.parts.retain_mut(|part| {
+            match seasons.change(kind, part.name, &part.material.texture) {
+                season::Change::Keep => true,
+                season::Change::Paint(texture) => {
+                    part.material.texture = texture;
+                    true
+                }
+                season::Change::Drop => {
+                    took.push(part.name);
+                    false
+                }
+            }
+        });
+        self.season_took = took;
     }
 
     /// The light in the crown, from the foliage of this plant; `None` when the plant
@@ -4564,8 +4672,16 @@ pub fn generate(spec: &PlantSpec) -> Plant {
         }
     };
     let mut plant = grow(spec, &Lod::FULL, None, None);
+    // The crown shades the plant as it stands in summer, whatever the season.
     if let Some(canopy) = plant.crown() {
         plant.shade_crown(&canopy);
+    }
+    if !plant.spec.params.seasons().is_summer() {
+        // Still the summer plant: its crown shades the lower levels.
+        plant.summer_crown = plant.crown().map(|c| SummerCrown(std::sync::Arc::new(c)));
+        plant.lay_season();
+        // What the season took off weighs nothing now.
+        plant.mass = weigh(&plant.spec, &plant.parts);
     }
     plant
 }
@@ -4796,6 +4912,24 @@ fn grow_with(
         }
         height = height.max(0.01);
     }
+    let mass = weigh(spec, &parts);
+    Plant {
+        spec: spec.clone(),
+        parts,
+        height,
+        radius,
+        wind,
+        mass,
+        bricks,
+        wood,
+        pose,
+        season_took: Vec::new(),
+        summer_crown: None,
+    }
+}
+
+/// What the parts of a plant of `spec` weigh, by kind of part.
+fn weigh(spec: &PlantSpec, parts: &[Part]) -> Mass {
     let wood_density = match &spec.params {
         PlantParams::Bush(p) | PlantParams::Tree(p) => p.wood.density,
         PlantParams::Conifer(p) => p.wood.density,
@@ -4809,7 +4943,7 @@ fn grow_with(
         _ => LEAF_KG_PER_M2,
     };
     let mut mass = Mass::default();
-    for part in &parts {
+    for part in parts {
         let volume = part.mesh.volume;
         let area = if part.material.thin {
             part.mesh.area()
@@ -4840,17 +4974,7 @@ fn grow_with(
             TextureSpec::EndGrain { .. } => {}
         }
     }
-    Plant {
-        spec: spec.clone(),
-        parts,
-        height,
-        radius,
-        wind,
-        mass,
-        bricks,
-        wood,
-        pose,
-    }
+    mass
 }
 
 #[cfg(test)]

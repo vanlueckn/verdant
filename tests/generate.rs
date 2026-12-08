@@ -4491,3 +4491,218 @@ fn remains_weather_with_the_years() {
         );
     }
 }
+
+/// Every preset of every kind in `season`, at every level of `levels` (summer first).
+fn in_season(
+    kind: PlantKind,
+    preset: usize,
+    seed: u32,
+    season: verdant::plant::Season,
+    levels: &[Lod],
+) -> Vec<Plant> {
+    let mut spec = PlantSpec::preset(kind, preset, seed);
+    spec.params.seasons_mut().season = season;
+    let full = generate(&spec);
+    levels.iter().map(|lod| full.at_lod(lod)).collect()
+}
+
+#[test]
+fn seasons_change_colours_and_take_parts_off_never_the_shape() {
+    use verdant::plant::{LeafHabit, Season};
+    let mut failures = Vec::new();
+    for kind in PlantKind::ALL {
+        // Voxels for the kinds that have them, on their last level; cards before it.
+        let levels = Lod::levels_for(4, true, kind.has_cards());
+        for (i, name) in kind.presets().iter().enumerate() {
+            let summer = in_season(kind, i, 7, Season::Summer, &levels);
+            let habit = PlantSpec::preset(kind, i, 7)
+                .params
+                .seasons()
+                .habit
+                .of(kind);
+            for season in [Season::Autumn, Season::Winter] {
+                let other = in_season(kind, i, 7, season, &levels);
+                for (level, (s, o)) in summer.iter().zip(&other).enumerate() {
+                    let what = format!("{} / {name} / {season:?} / level {level}", kind.label());
+                    // Every part that stays is the summer one's, in the same order.
+                    let mut next = 0;
+                    for part in &o.parts {
+                        match (next..s.parts.len()).find(|&j| {
+                            s.parts[j].name == part.name
+                                && s.parts[j].mesh.same_vertices(&part.mesh)
+                        }) {
+                            Some(j) => next = j + 1,
+                            None => failures.push(format!("{what}: '{}' moved", part.name)),
+                        }
+                    }
+                    let names = |p: &Plant| p.parts.iter().map(|p| p.name).collect::<Vec<_>>();
+                    // Autumn takes only the blossoms off; an evergreen nothing.
+                    let kept = |p: &Plant| {
+                        p.parts
+                            .iter()
+                            .map(|p| p.name)
+                            .filter(|n| {
+                                habit == LeafHabit::Evergreen
+                                    || !matches!(*n, "flowers" | "umbels" | "petals" | "centres")
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    let autumn_or_evergreen =
+                        season == Season::Autumn || habit == LeafHabit::Evergreen;
+                    if autumn_or_evergreen && kept(o) != kept(s) {
+                        failures.push(format!(
+                            "{what}: parts {:?} became {:?}",
+                            names(s),
+                            names(o)
+                        ));
+                    }
+                    if habit == LeafHabit::Evergreen
+                        && s.parts
+                            .iter()
+                            .zip(&o.parts)
+                            .any(|(a, b)| a.material.texture != b.material.texture)
+                    {
+                        failures.push(format!("{what}: an evergreen changed colour"));
+                    }
+                    let blossoms = ["flowers", "umbels", "petals", "centres"];
+                    if habit != LeafHabit::Evergreen
+                        && let Some(left) = names(o).into_iter().find(|n| blossoms.contains(n))
+                    {
+                        failures.push(format!("{what}: blossoms over, but '{left}' is left"));
+                    }
+                    // Voxels stand for the small branches too: they stay in every season.
+                    if names(s).contains(&"voxels") && !names(o).contains(&"voxels") {
+                        failures.push(format!("{what}: the voxels went"));
+                    }
+                    if season == Season::Winter && habit == LeafHabit::Deciduous {
+                        let fallen = [
+                            "leaves",
+                            "yellowing leaves",
+                            "dead leaves",
+                            "needles",
+                            "dead needles",
+                        ];
+                        let left: Vec<_> = names(o)
+                            .into_iter()
+                            .filter(|n| fallen.contains(n))
+                            .collect();
+                        if !left.is_empty() {
+                            failures.push(format!("{what}: bare, but still has {left:?}"));
+                        }
+                        let stays = PlantSpec::preset(kind, i, 7).params.seasons().fruit_stays;
+                        let had = names(s).contains(&"fruits");
+                        if had && names(o).contains(&"fruits") != stays {
+                            failures.push(format!(
+                                "{what}: fruit should {}",
+                                if stays { "stay" } else { "fall" }
+                            ));
+                        }
+                    }
+                    // Herbs stand on dry in winter: what stays of their leaves is
+                    // another colour.
+                    if season == Season::Winter && habit == LeafHabit::Withering {
+                        for part in &o.parts {
+                            let dries =
+                                matches!(part.name, "leaves" | "blades" | "fronds" | "stems");
+                            let summer = s.parts.iter().find(|p| p.name == part.name);
+                            if dries
+                                && summer
+                                    .is_some_and(|p| p.material.texture == part.material.texture)
+                            {
+                                failures.push(format!("{what}: '{}' did not dry", part.name));
+                            }
+                        }
+                    }
+                }
+                // Autumn turns the leaves of every plant that is not evergreen.
+                if season == Season::Autumn
+                    && habit != LeafHabit::Evergreen
+                    && let Some(green) = summer[0]
+                        .parts
+                        .iter()
+                        .find(|p| matches!(p.name, "leaves" | "needles" | "blades" | "fronds"))
+                    && other[0]
+                        .parts
+                        .iter()
+                        .find(|p| p.name == green.name)
+                        .is_none_or(|turned| turned.material.texture == green.material.texture)
+                {
+                    failures.push(format!(
+                        "{} / {name}: autumn left the leaves green",
+                        kind.label()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn bare_plants_hold_together() {
+    use verdant::plant::Season;
+    // Cards on the levels before the last, voxels on the last.
+    let levels = Lod::levels_for(4, true, true);
+    let mut failures = Vec::new();
+    for kind in [PlantKind::Tree, PlantKind::Bush, PlantKind::Conifer] {
+        for i in 0..kind.presets().len() {
+            for (level, plant) in in_season(kind, i, 7, Season::Winter, &levels)
+                .iter()
+                .enumerate()
+            {
+                for (strength, time) in [(0.0, 0.0), (2.5, 1.7)] {
+                    let floating = floating_parts(plant, strength, time);
+                    if !floating.is_empty() {
+                        failures.push(format!(
+                            "{} / {} / level {level}, wind {strength}: {floating:?}",
+                            kind.label(),
+                            kind.presets()[i]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn seasons_share_one_buffer() {
+    let dir = scratch("seasons");
+    let spec = PlantSpec::preset(PlantKind::Tree, 0, 1);
+    let options = ExportOptions {
+        lods: 3,
+        cards: true,
+        texture_size: 64,
+        ..ExportOptions::default()
+    };
+    let written = verdant::export::write_seasons(&spec, &dir, "oak", &options).unwrap();
+    let bin = std::fs::read(dir.join("oak.bin")).unwrap();
+    let mut accessors = None;
+    for season in ["summer", "autumn", "winter"] {
+        let path = dir.join(format!("oak_{season}.gltf"));
+        assert!(written.contains(&path));
+        let root: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(root["buffers"][0]["uri"], "oak.bin");
+        assert_eq!(root["buffers"][0]["byteLength"], bin.len());
+        // One set of accessors into one buffer for every season.
+        match &accessors {
+            None => accessors = Some(root["accessors"].clone()),
+            Some(a) => assert_eq!(*a, root["accessors"], "{season}"),
+        }
+        for image in root["images"].as_array().unwrap() {
+            assert!(dir.join(image["uri"].as_str().unwrap()).exists());
+        }
+        let leaves = root["meshes"][0]["primitives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| {
+                root["materials"][p["material"].as_u64().unwrap() as usize]["name"] == "leaves"
+            })
+            .count();
+        assert_eq!(leaves, if season == "winter" { 0 } else { 1 }, "{season}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
