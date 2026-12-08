@@ -167,11 +167,31 @@ alpha-tested needles drawn up close. `NANITE_PLAN.md` says how to close the gap.
 | grass | Meadow grass, Tall dry grass, Lawn tuft, Reeds, Wheat, Wild oats, Pampas grass, Flowering meadow, Clover lawn, Bluebell grass, Glow grass, Aurora grass | seed heads (six types), flowers (four types) |
 | flower | Daisy, Tulip, Poppy, Sunflower, Bluebell cluster, Neon orchid, Opal lily | stem and ground leaves |
 | bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle | leaves, flowers (single or in umbels), berries, organs |
-| tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm | leaves, flowers (single or in umbels), fruits, organs |
+| tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm, Ash, Rowan, Black locust, Horse chestnut | leaves (simple or compound), flowers (single or in umbels), fruits, organs |
 | conifer | Spruce, Pine, Cypress, Crystal spruce, Scots pine, Norway spruce, Silver fir, European larch, Douglas fir, Common juniper | cones or juniper berries, lost branches, hanging shoots, dead stubs, single needles up close |
 | palm | Coconut palm, Date palm, Young palm, Sunset palm | coconuts or dates |
 | fern | Forest fern, Bracken, Ember fern, Flame fern | |
 | recipe | Glowcap mushrooms, Orb stalks, Pod plant, Tendril berry, Giant rose trunk, Flame bush, Feather plume, Tipped stalks | whatever its rules grow |
+
+### Compound leaves
+
+Besides the simple leaves (ovate, lanceolate, round, oak, maple), a tree, bush, flower
+or recipe can carry leaves made of leaflets. Each is one leaf card with the whole leaf
+drawn on it:
+
+| Leaf shape | What it draws | Preset |
+|---|---|---|
+| `Pinnate` | four pairs of pointed, finely toothed leaflets and one at the end | Ash |
+| `PinnateNarrow` | six pairs of narrow leaflets, toothed towards their ends, and one | Rowan |
+| `PinnateRound` | five pairs of oval, smooth-edged leaflets and one | Black locust |
+| `Palmate` | seven toothed leaflets spreading from the end of a long stalk | Horse chestnut |
+
+Where two leaflets overlap, only the veins of the one in front show. With several
+leaves to a card (`leaf_spray`), the card is a twig end with that many compound leaves
+on it; the four presets use three, as a twig here stands for a small branch with its
+side shoots. Random recipes still pick only simple leaves, so they grow what they did.
+
+![Close-ups of the Ash, Rowan, Black locust and Horse chestnut presets](docs/compound-leaves.png)
 
 ### Pines and ragged spruces
 

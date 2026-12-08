@@ -2057,7 +2057,7 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.pick(
             "leaf shape",
             &mut p.leaf_shape,
-            &LeafShape::BROAD,
+            &LeafShape::LEAVES,
             LeafShape::label,
         );
         e.color("leaf", &mut p.leaf_color);
@@ -2175,7 +2175,7 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.pick(
             "leaf shape",
             &mut p.leaf_shape,
-            &LeafShape::BROAD,
+            &LeafShape::LEAVES,
             LeafShape::label,
         );
         e.u("leaves per card", &mut p.leaf_spray, 1..=9);
@@ -2514,7 +2514,7 @@ fn attach_controls(e: &mut Editor, a: &mut Attach, rules: usize) {
             e.pick(
                 "leaf shape",
                 &mut leaf.shape,
-                &LeafShape::BROAD,
+                &LeafShape::LEAVES,
                 LeafShape::label,
             );
             e.u("leaves per card", &mut leaf.spray, 1..=9);

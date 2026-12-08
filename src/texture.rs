@@ -33,6 +33,16 @@ pub enum LeafShape {
     /// One needle: a narrow strip with a pale line down its middle, for needles drawn
     /// one by one.
     Needle,
+    /// Pinnate: pairs of pointed, finely toothed leaflets along a stalk and one at its
+    /// end (ash).
+    Pinnate,
+    /// Pinnate with more, narrower leaflets, toothed towards their ends (rowan).
+    PinnateNarrow,
+    /// Pinnate with oval leaflets, rounded at their ends and not toothed (robinia).
+    PinnateRound,
+    /// Palmate: seven toothed leaflets spreading like fingers from the end of a long
+    /// stalk, the middle one longest (horse chestnut).
+    Palmate,
 }
 
 impl LeafShape {
@@ -42,6 +52,29 @@ impl LeafShape {
         LeafShape::Round,
         LeafShape::Oak,
         LeafShape::Maple,
+    ];
+
+    /// Leaves made of leaflets, each drawn whole: one to a card, or with `spray` above
+    /// 1 several on a twig end.
+    pub const COMPOUND: [LeafShape; 4] = [
+        LeafShape::Pinnate,
+        LeafShape::PinnateNarrow,
+        LeafShape::PinnateRound,
+        LeafShape::Palmate,
+    ];
+
+    /// Every leaf a broad-leaved plant can carry, for the panel's lists. Random recipes
+    /// still pick from [`LeafShape::BROAD`] only, so they draw what they did.
+    pub const LEAVES: [LeafShape; 9] = [
+        LeafShape::Ovate,
+        LeafShape::Lanceolate,
+        LeafShape::Round,
+        LeafShape::Oak,
+        LeafShape::Maple,
+        LeafShape::Pinnate,
+        LeafShape::PinnateNarrow,
+        LeafShape::PinnateRound,
+        LeafShape::Palmate,
     ];
 
     pub fn label(self) -> &'static str {
@@ -57,6 +90,10 @@ impl LeafShape {
             LeafShape::Shoot => "Fine shoot",
             LeafShape::Tuft => "Needle tuft",
             LeafShape::Needle => "Single needle",
+            LeafShape::Pinnate => "Pinnate (ash)",
+            LeafShape::PinnateNarrow => "Pinnate, narrow (rowan)",
+            LeafShape::PinnateRound => "Pinnate, rounded (robinia)",
+            LeafShape::Palmate => "Palmate (horse chestnut)",
         }
     }
 
@@ -74,6 +111,10 @@ impl LeafShape {
             LeafShape::Shoot => 0.5,
             LeafShape::Tuft => 0.9,
             LeafShape::Needle => 0.045,
+            LeafShape::Pinnate => 0.52,
+            LeafShape::PinnateNarrow => 0.5,
+            LeafShape::PinnateRound => 0.46,
+            LeafShape::Palmate => 1.0,
         }
     }
 }
@@ -908,7 +949,235 @@ fn leaf_outline(shape: LeafShape, p: Vec2) -> (f32, f32) {
             let hw = 0.9 * tip.min(base);
             ((hw - p.x.abs()) * aspect * 0.5, q.x.abs())
         }
+        LeafShape::Pinnate => compound(q, aspect, &ASH),
+        LeafShape::PinnateNarrow => compound(q, aspect, &ROWAN),
+        LeafShape::PinnateRound => compound(q, aspect, &ROBINIA),
+        LeafShape::Palmate => palmate(q, aspect),
     }
+}
+
+/// The outline of one leaflet of a compound leaf (see [`Leaflet`]).
+#[derive(Clone, Copy)]
+enum Blade {
+    /// Widest below the middle, drawn out to a point.
+    Pointed,
+    /// Long and narrow with nearly parallel sides.
+    Oblong,
+    /// An ellipse, rounded at both ends.
+    Oval,
+    /// Widest beyond the middle, narrowing to a wedge at its foot.
+    Obovate,
+}
+
+/// The outline of a leaflet and the teeth along its edges.
+#[derive(Clone, Copy)]
+struct Edge {
+    blade: Blade,
+    /// Teeth along each edge of a leaflet, and how deep they cut (of its half-width).
+    teeth: f32,
+    depth: f32,
+}
+
+/// How the leaflets of a pinnate leaf sit on its stalk.
+struct Leaflets {
+    /// Pairs of leaflets along the stalk; one more ends it.
+    pairs: u32,
+    /// Where the lowest and the highest pair sit along the leaf, 0 base to 1 tip.
+    first: f32,
+    last: f32,
+    /// Angle between a leaflet and the stalk ahead of it, in degrees.
+    angle: f32,
+    /// Length of a side leaflet and of the one at the end, in leaf lengths.
+    length: f32,
+    end: f32,
+    /// Width of a leaflet over its length.
+    width: f32,
+    /// How much shorter the lowest pair is than the highest, 0 to 1.
+    smaller_below: f32,
+    edge: Edge,
+}
+
+/// An ash leaf: four pairs and one, pointed and finely toothed.
+const ASH: Leaflets = Leaflets {
+    pairs: 4,
+    first: 0.2,
+    last: 0.66,
+    angle: 58.0,
+    length: 0.27,
+    end: 0.3,
+    width: 0.34,
+    smaller_below: 0.2,
+    edge: Edge {
+        blade: Blade::Pointed,
+        teeth: 16.0,
+        depth: 0.12,
+    },
+};
+
+/// A rowan leaf: six pairs and one, narrow, toothed towards their ends.
+const ROWAN: Leaflets = Leaflets {
+    pairs: 6,
+    first: 0.16,
+    last: 0.74,
+    angle: 68.0,
+    length: 0.24,
+    end: 0.22,
+    width: 0.3,
+    smaller_below: 0.12,
+    edge: Edge {
+        blade: Blade::Oblong,
+        teeth: 14.0,
+        depth: 0.2,
+    },
+};
+
+/// A robinia leaf: five pairs and one, oval and smooth-edged.
+const ROBINIA: Leaflets = Leaflets {
+    pairs: 5,
+    first: 0.16,
+    last: 0.78,
+    angle: 76.0,
+    length: 0.18,
+    end: 0.18,
+    width: 0.52,
+    smaller_below: 0.1,
+    edge: Edge {
+        blade: Blade::Oval,
+        teeth: 0.0,
+        depth: 0.0,
+    },
+};
+
+/// One leaflet from `base` along the unit `dir`, `length` long and `width` of it wide:
+/// how far inside it `q` is (in leaf lengths, as [`leaf_outline`]) and how far from
+/// its midrib and side veins.
+fn leaflet(q: Vec2, base: Vec2, dir: Vec2, length: f32, width: f32, edge: Edge) -> (f32, f32) {
+    let Edge {
+        blade,
+        teeth,
+        depth,
+    } = edge;
+    let rel = q - base;
+    let along = rel.dot(dir);
+    let across = rel.perp_dot(dir).abs();
+    let a = (along / length).clamp(0.0, 1.0);
+    let shape = match blade {
+        Blade::Pointed => (std::f32::consts::PI * a.powf(0.72))
+            .sin()
+            .max(0.0)
+            .powf(0.8),
+        Blade::Oblong => (std::f32::consts::PI * a.powf(0.85))
+            .sin()
+            .max(0.0)
+            .powf(0.45),
+        Blade::Oval => (1.0 - (2.0 * a - 1.0).powi(2)).max(0.0).sqrt(),
+        Blade::Obovate => (std::f32::consts::PI * a.powf(1.9))
+            .sin()
+            .max(0.0)
+            .powf(0.5),
+    };
+    // Teeth lean towards the leaflet's end; the foot of a leaflet has none, and a
+    // rowan's only its outer part.
+    let toothed = match blade {
+        Blade::Oblong => smoothstep(0.25, 0.45, a),
+        _ => smoothstep(0.08, 0.2, a),
+    } * (1.0 - smoothstep(0.9, 1.0, a));
+    let saw = (a * teeth).fract();
+    let half = width * 0.5 * length * shape * (1.0 - depth * saw * toothed);
+    let beyond = (-along).max(along - length).max(0.0);
+    let inside = half - across - beyond;
+    // A midrib, and side veins running out and forward from it.
+    let count = 7.0;
+    let k = (a - across / length * 0.9) * count;
+    let side = (k - k.round()).abs() / count * length;
+    (inside, across.min(side))
+}
+
+/// A pinnate leaf: a stalk, pairs of leaflets along it and one at its end.
+fn compound(q: Vec2, aspect: f32, l: &Leaflets) -> (f32, f32) {
+    let reach = aspect * 0.5 * 0.97;
+    let top = l.last + 0.015;
+    // The stalk, thinning towards the end leaflet.
+    let (d, t) = segment(q, Vec2::ZERO, Vec2::new(0.0, top));
+    let mut best = 0.0075 * (1.0 - 0.45 * t) - d;
+    let mut vein = d;
+    // The leaflet `q` lies deepest in, and its veins: only one leaflet's veins show
+    // where two overlap.
+    let mut leaf = (f32::MIN, f32::MAX);
+    let x = Vec2::new(q.x.abs(), q.y);
+    // A pair lies on both sides, so one side of the leaf is enough.
+    let turn = l.angle.to_radians();
+    let dir = Vec2::new(turn.sin(), turn.cos());
+    for i in 0..l.pairs {
+        let f = if l.pairs > 1 {
+            i as f32 / (l.pairs - 1) as f32
+        } else {
+            1.0
+        };
+        let y = l.first + (l.last - l.first) * f;
+        let length = l.length * (1.0 - l.smaller_below * (1.0 - f));
+        // No leaflet reaches past the card's edge.
+        let length = length.min((reach - 0.5 * l.width * length) / dir.x.max(0.1));
+        // A short stalk of its own.
+        let foot = Vec2::new(0.0, y) + dir * 0.012;
+        let (dd, vv) = leaflet(x, foot, dir, length, l.width, l.edge);
+        let stalk = segment(x, Vec2::new(0.0, y), foot).0;
+        best = best.max(0.004 - stalk);
+        vein = vein.min(stalk);
+        if dd > leaf.0 {
+            leaf = (dd, vv);
+        }
+    }
+    let end = l.end.min(0.985 - top);
+    let (dd, vv) = leaflet(q, Vec2::new(0.0, top), Vec2::Y, end, l.width, l.edge);
+    if dd > leaf.0 {
+        leaf = (dd, vv);
+    }
+    (best.max(leaf.0), vein.min(leaf.1))
+}
+
+/// Leaflets of a palmate leaf, spreading from the end of its stalk.
+const FINGERS: u32 = 7;
+
+/// The leaflets of a palmate leaf: widest towards their ends, toothed.
+const PALMATE_EDGE: Edge = Edge {
+    blade: Blade::Obovate,
+    teeth: 22.0,
+    depth: 0.1,
+};
+
+/// Where the leaflets of a palmate leaf spread from, up its card.
+const PALM_HUB: f32 = 0.3;
+
+/// A palmate leaf: a long stalk, and seven leaflets spreading from its end, the
+/// middle one the longest and those at the sides the shortest.
+fn palmate(q: Vec2, aspect: f32) -> (f32, f32) {
+    let hub = Vec2::new(0.0, PALM_HUB);
+    let (d, t) = segment(q, Vec2::ZERO, hub);
+    let best = 0.01 * (1.0 - 0.3 * t) - d;
+    let reach = aspect * 0.5 * 0.97;
+    let x = Vec2::new(q.x.abs(), q.y);
+    let width = 0.3;
+    let mut leaf = (f32::MIN, f32::MAX);
+    for i in 0..=FINGERS / 2 {
+        // 0 is the middle leaflet, 3 the lowest at the side.
+        let f = i as f32 / (FINGERS / 2) as f32;
+        let turn = (96.0 * f).to_radians();
+        let dir = Vec2::new(turn.sin(), turn.cos());
+        let length = (0.985 - PALM_HUB) * (1.0 - 0.55 * f.powf(1.2));
+        let length = if dir.x > 0.1 {
+            length.min((reach - 0.4 * width * length) / dir.x)
+        } else {
+            length
+        };
+        // Each leaflet sits a little out from the hub on a stalk too short to see.
+        let foot = hub + dir * 0.01;
+        let (dd, vv) = leaflet(x, foot, dir, length, width, PALMATE_EDGE);
+        if dd > leaf.0 {
+            leaf = (dd, vv);
+        }
+    }
+    (best.max(leaf.0), d.min(leaf.1))
 }
 
 /// A spruce shoot: a twig with short side twigs, every one of them bristling with short

@@ -2556,6 +2556,25 @@ fn swatches() {
         };
         save(name, &spec, &paint, GlowPattern::Veins);
     }
+    for shape in LeafShape::COMPOUND {
+        let spec = TextureSpec::Leaf {
+            shape,
+            color: [0.16, 0.36, 0.08],
+            accent: [0.3, 0.46, 0.12],
+            spray: 1,
+        };
+        let name = shape.label().to_lowercase();
+        let name: String = name
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ')
+            .collect();
+        save(
+            &format!("leaf-{}", name.replace(' ', "-")),
+            &spec,
+            &Paint::default(),
+            GlowPattern::Veins,
+        );
+    }
 }
 
 /// Old presets with organs switched on: the name, the kind and preset, and what is
