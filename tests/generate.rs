@@ -3303,6 +3303,84 @@ fn glb_holds_the_cards_of_each_level() {
     assert_eq!(cards, [0, 0, 1, 2]);
 }
 
+/// An octahedral impostor is one more level after the last: a quad of two
+/// triangles with the material that names its atlas, the atlas holding the plant,
+/// and nothing of the levels before it changed.
+#[test]
+fn glb_holds_an_octahedral_impostor_as_its_last_level() {
+    use verdant::plant::impostor::ImpostorOptions;
+    let full = generate(&PlantSpec::preset(PlantKind::Bush, 0, 1));
+    let options = ExportOptions {
+        texture_size: 64,
+        impostor: Some(ImpostorOptions {
+            frames: 4,
+            frame_size: 32,
+        }),
+        ..ExportOptions::default()
+    };
+    let plain_options = ExportOptions {
+        texture_size: 64,
+        ..ExportOptions::default()
+    };
+    let json = glb_json(&glb(&full, &options).unwrap());
+    let plain = glb_json(&glb(&full, &plain_options).unwrap());
+    let meshes = json["meshes"].as_array().unwrap();
+    let before = plain["meshes"].as_array().unwrap();
+    assert_eq!(meshes.len(), before.len() + 1);
+    for (mesh, old) in meshes.iter().zip(before) {
+        assert_eq!(mesh, old, "a level before the impostor changed");
+    }
+    let last = &json["nodes"][meshes.len() - 1];
+    assert!(
+        last["name"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("_LOD{}", meshes.len() - 1))
+    );
+    let quad = &meshes[meshes.len() - 1]["primitives"][0];
+    let indices = quad["indices"].as_u64().unwrap() as usize;
+    assert_eq!(json["accessors"][indices]["count"], 6);
+    let material = &json["materials"][quad["material"].as_u64().unwrap() as usize];
+    assert_eq!(material["name"], "octahedral_impostor");
+    assert_eq!(material["alphaMode"], "MASK");
+    let layout = &material["extras"]["verdant"]["octahedral_impostor"];
+    assert_eq!(layout["layout"], "hemi-octahedral");
+    assert_eq!(layout["frames"], 4);
+    assert!(layout["radius"].as_f64().unwrap() > 0.0);
+    // Both maps are there: the pictures and the normals.
+    assert!(material["pbrMetallicRoughness"]["baseColorTexture"].is_object());
+    assert!(material["normalTexture"].is_object());
+    // The level list in the extras names the impostor last.
+    let lods = json["nodes"][0]["extras"]["verdant"]["lods"]
+        .as_array()
+        .unwrap();
+    assert_eq!(lods.len(), meshes.len());
+    assert!(
+        lods.last().unwrap()["impostor"].is_object(),
+        "{}",
+        lods.last().unwrap()
+    );
+    // The impostor is drawn down to where the plant was culled before, and the last
+    // level hands over to it sooner; the levels before keep their ends.
+    let coverage = |root: &serde_json::Value| -> Vec<f64> {
+        root["nodes"][0]["extras"]["MSFT_screencoverage"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    };
+    let (with, without) = (coverage(&json), coverage(&plain));
+    let last = without.len() - 1;
+    assert_eq!(with.len(), without.len() + 1);
+    assert_eq!(with[..last], without[..last]);
+    assert_eq!(with[last + 1], without[last]);
+    assert!(
+        with[last] > without[last] && with[last] < without[last - 1],
+        "{with:?}"
+    );
+}
+
 /// A recipe file written by hand: what it leaves out keeps its default, and a rule may
 /// name itself, which the limits on depth and counts end.
 #[test]

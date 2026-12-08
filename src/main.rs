@@ -32,6 +32,7 @@ use verdant::{
         GrassParams, Grows, LeafHabit, LeafRule, Lod, Mass, OrganKind, Organs, PalmParams,
         Phyllotaxis, Place, Plant, PlantGlow, PlantKind, PlantLook, PlantParams, PlantSpec,
         RecipeParams, Remains, Season, Seasons, SeedHead, TipOrgan, Wood, WoodyParams, generate,
+        impostor::{self, ImpostorOptions},
     },
     render,
     rng::Rng,
@@ -157,6 +158,11 @@ OPTIONS
   --collision            add collision shapes: capsules along the trunk and limbs
   --collision-leaves     add spheres over the foliage as well (implies --collision)
   --collision-thinnest <m>  the thinnest limb, by radius, that gets capsules (0.04)
+  --impostor             add an octahedral impostor as the last level: a quad that a
+                         renderer turns to the camera, showing the plant from the
+                         nearest of frames² directions over the upper half of the sky
+  --impostor-frames <n>  pictures along each side of its atlas (12; implies --impostor)
+  --impostor-size <px>   width of one picture (128; implies --impostor)
 ";
 
 #[derive(Clone, Debug)]
@@ -226,6 +232,8 @@ struct Args {
     lod_files: bool,
     cards: bool,
     voxels: bool,
+    /// The octahedral impostor added as the last level, if asked for.
+    impostor: Option<ImpostorOptions>,
     save_params: bool,
     json: bool,
 }
@@ -387,6 +395,7 @@ fn parse_args() -> Result<Args, String> {
         lod_files: false,
         cards: false,
         voxels: false,
+        impostor: None,
         save_params: false,
         json: false,
     };
@@ -433,6 +442,21 @@ fn parse_args() -> Result<Args, String> {
                 );
             }
             "--seasons" => args.seasons = true,
+            "--impostor" => {
+                args.impostor.get_or_insert_with(ImpostorOptions::default);
+            }
+            "--impostor-frames" => {
+                let frames = number("--impostor-frames", value(&arg)?)?;
+                args.impostor
+                    .get_or_insert_with(ImpostorOptions::default)
+                    .frames = frames;
+            }
+            "--impostor-size" => {
+                let size = number("--impostor-size", value(&arg)?)?;
+                args.impostor
+                    .get_or_insert_with(ImpostorOptions::default)
+                    .frame_size = size;
+            }
             "--seed-head" => {
                 let v = value(&arg)?;
                 args.seed_head =
@@ -622,6 +646,7 @@ fn export(args: &Args) -> std::io::Result<()> {
         voxels: args.voxels,
         params_file: args.save_params,
         collision: args.collision,
+        impostor: args.impostor.map(ImpostorOptions::clamped),
     };
     let mut jobs: Vec<(PlantKind, usize)> = Vec::new();
     if args.all && args.loaded.is_none() {
@@ -676,19 +701,35 @@ fn export(args: &Args) -> std::io::Result<()> {
                 return Err(error);
             }
         };
+        let lods = Lod::levels_for(options.lods, options.cards, options.voxels);
+        // Where each level ends on the screen as the file says it: an impostor takes
+        // the last level's end and the last level hands over sooner.
+        let mut ends: Vec<f32> = lods.iter().map(|lod| lod.screen_height).collect();
+        if options.impostor.is_some() {
+            ends = impostor::handovers(&ends);
+        }
         if args.json {
-            let levels: Vec<_> = Lod::levels_for(options.lods, options.cards, options.voxels)
+            let mut levels: Vec<_> = lods
                 .iter()
-                .map(|lod| {
+                .zip(&ends)
+                .map(|(lod, end)| {
                     let level = plant.at_lod(lod);
                     serde_json::json!({
                         "triangles": level.triangle_count(),
                         "vertices": level.vertex_count(),
                         "leaves_kept": plain(&lod.keep),
-                        "screen_height": plain(&lod.screen_height),
+                        "screen_height": plain(end),
                     })
                 })
                 .collect();
+            if let Some(o) = options.impostor {
+                levels.push(serde_json::json!({
+                    "triangles": 2,
+                    "vertices": 4,
+                    "screen_height": plain(&ends[lods.len()]),
+                    "impostor": { "frames": o.frames, "frame_size": o.frame_size },
+                }));
+            }
             // A path need not be text, and one that is not would not go into JSON as it is.
             let files: Vec<_> = written.iter().map(|f| f.to_string_lossy()).collect();
             let mut entry = serde_json::json!({
@@ -713,17 +754,24 @@ fn export(args: &Args) -> std::io::Result<()> {
             plant.height,
             weight_summary(&plant.mass, ", ")
         );
-        for (i, lod) in Lod::levels_for(options.lods, options.cards, options.voxels)
-            .iter()
-            .enumerate()
-        {
+        for (i, (lod, end)) in lods.iter().zip(&ends).enumerate() {
             let level = plant.at_lod(lod);
             println!(
                 "  LOD{i}  {:>6} triangles  {:>6} vertices  {:>3.0}% of the leaves  shown down to {:.0}% of the screen height",
                 level.triangle_count(),
                 level.vertex_count(),
                 lod.keep * 100.0,
-                lod.screen_height * 100.0
+                end * 100.0
+            );
+        }
+        if let Some(o) = options.impostor {
+            println!(
+                "  LOD{}       2 triangles  octahedral impostor, {} × {} pictures of {} px  shown down to {:.0}% of the screen height",
+                lods.len(),
+                o.frames,
+                o.frames,
+                o.frame_size,
+                ends[lods.len()] * 100.0
             );
         }
         for file in written.iter().skip(1) {
@@ -3085,6 +3133,7 @@ fn controls(
                     voxels: viewer.voxels,
                     params_file: viewer.save_params,
                     collision: viewer.collision_options(),
+                    impostor: None,
                 };
                 viewer.message = match write_glb(plant, &path, &options) {
                     Ok(files) if files.len() > 1 => {

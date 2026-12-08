@@ -31,6 +31,15 @@
 //! Levels of detail ([`Lod`]) are further meshes in the same file that share the
 //! materials and textures of the full one, tied together with the `MSFT_lod` extension,
 //! or a file each ([`ExportOptions::lod_files`]).
+//!
+//! An octahedral impostor ([`ExportOptions::impostor`], see
+//! [`impostor`](crate::plant::impostor)) is one more level after the last: a quad facing
+//! +z through the middle of the plant, with the material `octahedral_impostor`. Its
+//! colour texture is the atlas of pictures, its `normalTexture` the normals in the
+//! plant's own frame (not a tangent-space map) with the sky light past the crown in
+//! alpha, and the material's `extras.verdant.octahedral_impostor` says how the atlas is
+//! laid out. Only a renderer that turns the quad to the camera and picks the pictures
+//! draws it right; any other shows the whole atlas on a square.
 
 use std::{
     io,
@@ -44,6 +53,7 @@ use crate::{
     meshdata::MeshData,
     plant::{
         CollisionOptions, Lod, Look, MaterialSpec, Plant, PlantSpec, Season, cards, generate,
+        impostor::{self, Bounds, ImpostorOptions, Octahedral},
         voxels,
     },
     texture::{self, GlowPattern, Paint, TextureSpec},
@@ -73,6 +83,9 @@ pub struct ExportOptions {
     /// writes none. With [`ExportOptions::lod_files`], only the full plant's file has
     /// them.
     pub collision: Option<CollisionOptions>,
+    /// Add an octahedral impostor as the last level; `None` adds none. With
+    /// [`ExportOptions::lod_files`], it goes into the full plant's file.
+    pub impostor: Option<ImpostorOptions>,
 }
 
 impl Default for ExportOptions {
@@ -86,6 +99,7 @@ impl Default for ExportOptions {
             voxels: false,
             params_file: false,
             collision: None,
+            impostor: None,
         }
     }
 }
@@ -273,10 +287,35 @@ fn geometry(doc: &mut Document, mesh: &MeshData, wind_attribute: &str) -> (Value
     (attributes, indices)
 }
 
-/// One `.glb` holding `levels`, the most detailed first.
+/// The quad of an impostor framing `bounds`, written into `doc`.
+fn quad_geometry(doc: &mut Document, bounds: Bounds) -> (Value, usize) {
+    let (positions, normals, uvs, indices) = Octahedral::quad(bounds);
+    let position = doc.floats(&positions, true);
+    let normal = doc.floats(&normals, false);
+    let uv = doc.floats(&uvs, false);
+    let indices = doc.indices(&indices);
+    (
+        json!({ "POSITION": position, "NORMAL": normal, "TEXCOORD_0": uv }),
+        indices,
+    )
+}
+
+/// One `.glb` holding `levels`, the most detailed first, and the impostor of the
+/// first when [`ExportOptions::impostor`] asks for one and the first is the full plant.
 pub fn glb_levels(levels: &[(Lod, Plant)], options: &ExportOptions) -> io::Result<Vec<u8>> {
     let mut doc = Document::default();
-    let root = gltf(levels, options, &mut doc, None, None)?;
+    let baked = options
+        .impostor
+        .zip(levels.first().filter(|(lod, _)| lod.is_full()))
+        .map(|(o, (_, full))| impostor::bake(full, Bounds::framed(full, &o), o));
+    let root = gltf(
+        levels,
+        options,
+        &mut doc,
+        None,
+        None,
+        baked.as_ref().map(|b| (b, None)),
+    )?;
     let mut text = serde_json::to_vec(&root).map_err(io::Error::other)?;
     while text.len() % 4 != 0 {
         text.push(b' ');
@@ -302,12 +341,16 @@ pub fn glb_levels(levels: &[(Lod, Plant)], options: &ExportOptions) -> io::Resul
 /// The glTF document of `levels`, with what it needs written into `doc`: the
 /// pictures, unless `files` takes them, and the geometry, unless `shared` gives the
 /// primitive of each part of each level (attributes and indices) already in `doc`.
+///
+/// `impostor` adds the impostor as a last level, with its quad's primitive when it is
+/// already in `doc`.
 fn gltf(
     levels: &[(Lod, Plant)],
     options: &ExportOptions,
     doc: &mut Document,
     mut files: Option<&mut PictureFiles>,
     shared: Option<&[Vec<(Value, usize)>]>,
+    impostor: Option<(&Octahedral, Option<(Value, usize)>)>,
 ) -> io::Result<Value> {
     let Some((_, plant)) = levels.first() else {
         return Err(io::Error::new(
@@ -339,6 +382,13 @@ fn gltf(
     let mut meshes = Vec::new();
     let mut nodes = Vec::new();
     let mut summary = Vec::new();
+    let has_impostor = impostor.is_some();
+    let level_count = levels.len() + usize::from(has_impostor);
+    // Where each level ends on the screen, the impostor's last when there is one.
+    let mut ends: Vec<f32> = levels.iter().map(|(lod, _)| lod.screen_height).collect();
+    if has_impostor {
+        ends = impostor::handovers(&ends);
+    }
 
     for (index, (lod, level)) in levels.iter().enumerate() {
         let mut primitives = Vec::new();
@@ -497,7 +547,7 @@ fn gltf(
             }));
         }
         // The names engines pair up into LOD groups on import.
-        let level_name = if levels.len() > 1 {
+        let level_name = if level_count > 1 {
             format!("{name}_LOD{index}")
         } else {
             name.clone()
@@ -509,7 +559,7 @@ fn gltf(
             "triangles": level.triangle_count(),
             "mesh": lod.mesh,
             "keep": lod.keep,
-            "screen_height": lod.screen_height,
+            "screen_height": ends[index],
             "simplify": lod.simplify,
         });
         // What was built: a level falls back to plain branches where cards or voxels
@@ -522,6 +572,71 @@ fn gltf(
             entry["voxels"] = json!(true);
         }
         summary.push(entry);
+    }
+
+    if let Some((bake, quad)) = impostor {
+        let index = meshes.len();
+        let size = bake.size();
+        // Clamped: a picture at the atlas's edge must not take its colour from the far
+        // side.
+        samplers.push(json!({
+            "magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071
+        }));
+        let sampler = samplers.len() - 1;
+        let mut add = |pixels: &[u8], suffix: &str| -> io::Result<usize> {
+            images.push(picture(
+                doc,
+                files.as_deref_mut(),
+                &png(pixels, size)?,
+                format!("{}_{suffix}", impostor::MATERIAL),
+            )?);
+            textures.push(json!({ "sampler": sampler, "source": images.len() - 1 }));
+            Ok(textures.len() - 1)
+        };
+        let color = add(&bake.albedo, "color")?;
+        let normal = add(&bake.normal, "normal")?;
+        materials.push(json!({
+            "name": impostor::MATERIAL,
+            "pbrMetallicRoughness": {
+                "baseColorTexture": { "index": color },
+                "metallicFactor": 0.0,
+                "roughnessFactor": 0.8,
+            },
+            "normalTexture": { "index": normal },
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.5,
+            "doubleSided": true,
+            "extras": { "verdant": { "octahedral_impostor": {
+                "layout": "hemi-octahedral",
+                "frames": bake.options.frames,
+                "frame_size": bake.options.frame_size,
+                "center": bake.bounds.center.to_array(),
+                "radius": bake.bounds.radius,
+                "normal": "object space, alpha the sky light past the crown",
+            } } },
+        }));
+        let material = materials.len() - 1;
+        let (attributes, indices) = match quad {
+            Some(quad) => quad,
+            None => quad_geometry(doc, bake.bounds),
+        };
+        let level_name = format!("{name}_LOD{index}");
+        meshes.push(json!({ "name": level_name, "primitives": [{
+            "attributes": attributes,
+            "indices": indices,
+            "material": material,
+            "mode": 4,
+        }] }));
+        nodes.push(json!({ "name": level_name, "mesh": index }));
+        summary.push(json!({
+            "node": index,
+            "triangles": 2,
+            "screen_height": ends[index],
+            "impostor": {
+                "frames": bake.options.frames,
+                "frame_size": bake.options.frame_size,
+            },
+        }));
     }
 
     nodes[0]["extras"] = json!({ "verdant": {
@@ -568,18 +683,16 @@ fn gltf(
     if translucent {
         extensions.push("KHR_materials_diffuse_transmission");
     }
-    if levels.len() > 1 {
+    if level_count > 1 {
         // MSFT_lod: the full plant is the node in the scene and lists the lower levels;
         // the coverage values say how much of the screen the plant fills when each
-        // level, and at last nothing, takes over.
+        // level, and at last nothing, takes over. With an impostor the last level hands
+        // over to it earlier and it runs on to where the plant was culled
+        // (`impostor::handovers`).
         nodes[0]["extensions"] =
-            json!({ "MSFT_lod": { "ids": (1..levels.len()).collect::<Vec<_>>() } });
-        nodes[0]["extras"]["MSFT_screencoverage"] = json!(
-            levels
-                .iter()
-                .map(|(lod, _)| lod.screen_height * lod.screen_height)
-                .collect::<Vec<_>>()
-        );
+            json!({ "MSFT_lod": { "ids": (1..level_count).collect::<Vec<_>>() } });
+        let coverage: Vec<f32> = ends.iter().map(|end| end * end).collect();
+        nodes[0]["extras"]["MSFT_screencoverage"] = json!(coverage);
         extensions.push("MSFT_lod");
     }
     if let Some(collision) = options.collision.map(|o| plant.collision(&o))
@@ -739,6 +852,13 @@ pub fn write_seasons(
                 .collect()
         })
         .collect();
+    // The impostor of every season frames the summer plant, so the seasons share its
+    // quad.
+    let bounds = match options.impostor {
+        Some(o) => Bounds::framed(&summer[0].1, &o),
+        None => Bounds::of(&summer[0].1),
+    };
+    let quad = options.impostor.map(|_| quad_geometry(&mut doc, bounds));
     // Each season's parts, found among the summer's in the order they come.
     let mut shared = Vec::new();
     for (season, levels) in &grown {
@@ -774,12 +894,16 @@ pub fn write_seasons(
     let bin_name = format!("{stem}.bin");
     let mut written = Vec::new();
     for ((season, levels), primitives) in grown.iter().zip(&shared) {
+        let baked = options
+            .impostor
+            .map(|o| impostor::bake(&levels[0].1, bounds, o));
         let mut root = gltf(
             levels,
             options,
             &mut doc,
             Some(&mut files),
             Some(primitives),
+            baked.as_ref().map(|b| (b, quad.clone())),
         )?;
         root["buffers"] = json!([{ "uri": uri(&bin_name), "byteLength": doc.bin.len() }]);
         root["nodes"][0]["extras"]["verdant"]["season"] = json!(season.slug());

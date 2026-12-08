@@ -850,6 +850,60 @@ writes no collision nodes or extensions unless `ExportOptions::collision` is set
   per shape with a `KHR_physics_rigid_bodies` collider, under a node `name_collision`
   added to the scene. Not checked in any engine or in Blender.
 
+## Octahedral impostors
+
+`src/plant/impostor.rs`, `ExportOptions::impostor` (`None` by default: an export
+without `--impostor` is what it was, and no plant or hash changes; nothing in the
+growers knows of it).
+
+- **The layout is a contract.** `encode`, `decode`, `direction`, `basis` and
+  `frames_around` are written again in WGSL by the renderer that draws the impostor
+  (Connected Rails, `crates/world-render/src/octahedral.wesl`). Change one, change
+  both: the atlas then still loads and shows the wrong picture, which no test here
+  sees. The unit tests in `impostor.rs` hold the round trip, the corner pictures and
+  the three-frame weights.
+- **Bounds from the full summer plant.** `Bounds::of` is the box's middle and the
+  furthest vertex from it; `Bounds::framed` grows it so the plant keeps a sixteenth
+  of a picture clear of the edges (at least 2 px). Without that gutter a tall tree
+  seen from the side touches the top and bottom of its picture, and a renderer's
+  coarser mip levels mix the next picture into it; the shader's half-texel margin
+  holds only at the full level. `write_seasons` frames every season's pictures by the
+  summer plant, so the quad is one mesh in the shared buffer; a winter plant framed by
+  its own (smaller) bounds would need a quad of its own.
+- **The bake is a CPU rasteriser** (3×3 samples a pixel, averaged in sRGB as the
+  card bake does; the pictures shared out over `available_parallelism` threads), not
+  the viewer's renderer, so an export stays headless and deterministic. It draws every
+  part but cards and voxels (they are pictures of the same parts) and samples the
+  textures `texture::render_with` gives, with the part's gradient.
+- **Thin parts face the eye.** A leaf seen from behind writes its normal turned
+  towards the camera, as a double-sided material lights it.
+- **Edges are filled out** (`spread`: eight rings of the nearest covered colour, then
+  the picture's mean), so that filtering and mip levels do not pull the black of
+  empty texels into the outline.
+- **Sky light in the normal map's alpha** comes from `light::Canopy` over the thin
+  parts, as crown shade does; the renderer darkens the ambient light by it, standing
+  in for the self-shading the near levels get from their own leaves. It is each
+  season's own canopy, not the summer crown that `crown_shade` uses: a bare winter
+  impostor is lit inside, as the near winter levels are without crown shade.
+- **Where it is drawn.** `impostor::handovers` gives the ends in `MSFT_lod`, the
+  `lods` extras and the export's summary alike: the impostor runs on to the last
+  level's old end (the cull), and that level ends at the geometric mean of its
+  band. The first version gave the impostor only the band from the cull down to half
+  of it, about 10 to 5 pixels on a 1080-line screen.
+- **What a renderer has to do that the file can't say:** turn the quad to the eye
+  (and to the light in a shadow pass); keep a pixel with the chance of its alpha,
+  since alpha is coverage (a cut at 0.5 would drop the open parts of a crown and
+  double the overlap of three blended pictures); look each picture up where the view
+  ray meets that picture's plane, so pictures taken a few degrees apart show the
+  plant in one place; and keep its culling box at the sphere, not at the flat square.
+  Connected Rails does all four; seen there from 40 m the impostor shows its
+  dithering, from 240 m (where a 24 m beech hands over) a wood of them reads as a
+  wood, in summer, autumn and winter.
+- **Size.** 12 × 128 makes a 1536² atlas per map and season. The Connected Rails
+  vegetation import uses 10 × 96 (960², 1.2 MB a map in BC7). Verdant's card levels
+  carry a 2048² atlas per level and season, about five times that, so that import
+  draws no cards: the impostor takes over where they would.
+
 ## Broken limbs and sunk trunks
 
 Both are off by default and change no old plant (the stored hashes pass untouched).
