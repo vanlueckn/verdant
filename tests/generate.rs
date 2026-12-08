@@ -4543,7 +4543,10 @@ fn seasons_change_colours_and_take_parts_off_never_the_shape() {
                             .map(|p| p.name)
                             .filter(|n| {
                                 habit == LeafHabit::Evergreen
-                                    || !matches!(*n, "flowers" | "umbels" | "petals" | "centres")
+                                    || !matches!(
+                                        *n,
+                                        "flowers" | "umbels" | "petals" | "centres" | "tassels"
+                                    )
                             })
                             .collect::<Vec<_>>()
                     };
@@ -4564,7 +4567,7 @@ fn seasons_change_colours_and_take_parts_off_never_the_shape() {
                     {
                         failures.push(format!("{what}: an evergreen changed colour"));
                     }
-                    let blossoms = ["flowers", "umbels", "petals", "centres"];
+                    let blossoms = ["flowers", "umbels", "petals", "centres", "tassels"];
                     if habit != LeafHabit::Evergreen
                         && let Some(left) = names(o).into_iter().find(|n| blossoms.contains(n))
                     {

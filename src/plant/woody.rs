@@ -307,7 +307,7 @@ pub(crate) fn build(
     WindResponse {
         bend: grown.lean,
         sway: swing,
-        flutter: if p.stems > 1 { 0.008 } else { 0.012 },
+        flutter: (if p.stems > 1 { 0.008 } else { 0.012 }) * p.leaf_flutter,
         rate: (grown.hz / WIND_HZ).clamp(0.3, 1.0),
         limbs: true,
     }
@@ -1423,18 +1423,55 @@ impl Grower<'_> {
         // The florets are a part of their own, which a level of detail does not thin
         // out: whether a head is drawn at all is `keeps_whole`'s to say, and a head
         // thinned again floret by floret left rays bare.
-        for (tip, normal, a) in florets {
-            self.out.part("umbels", blossom).card(
-                tip,
-                tip,
-                normal,
-                floret,
-                a,
-                Wind::new(sway, 0.6, phase).with_limb(limb),
-            );
+        if p.flower_rim <= 0.0 {
+            for (tip, normal, a) in florets {
+                self.out.part("umbels", blossom).card(
+                    tip,
+                    tip,
+                    normal,
+                    floret,
+                    a,
+                    Wind::new(sway, 0.6, phase).with_limb(limb),
+                );
+            }
+            return;
+        }
+        // A rim: the outer ring of large sterile florets around small fertile ones,
+        // which are the part `centres`, in the centre colour.
+        let inner = || MaterialSpec {
+            texture: TextureSpec::Blossom {
+                color: p.flower_centre,
+                centre: p.flower_centre,
+                petals: p.flower_petals,
+            },
+            roughness: 0.6,
+            thin: true,
+            glow: Glow::default(),
+            look: Look::default(),
+        };
+        for (k, (tip, normal, a)) in florets.into_iter().enumerate() {
+            let t = ((k as f32 + 0.5) / n as f32).sqrt();
+            let wind = Wind::new(sway, 0.6, phase).with_limb(limb);
+            if t > RIM {
+                // Facing up, out over the edge of the head.
+                let up = (normal + axis).normalize_or(axis);
+                let size = floret * (1.0 + p.flower_rim);
+                self.out
+                    .part("umbels", blossom)
+                    .card(tip, tip, up, size, a, wind);
+            } else {
+                let size = floret * (1.0 - 0.45 * p.flower_rim.min(1.0));
+                self.out
+                    .part("centres", inner)
+                    .card(tip, tip, normal, size, a, wind);
+            }
         }
     }
 }
+
+/// Where on a flower head with a rim (`WoodyParams::flower_rim`) the outer ring of
+/// florets starts, as a share of the head's radius.
+const RIM: f32 = 0.8;
 
 /// The angle and the axis that the turns of the shoots around `parent` start from. In
 /// `level` rows the shoots leave to the left and right of the parent rather than

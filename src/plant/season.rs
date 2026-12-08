@@ -226,7 +226,7 @@ impl Seasons {
         match name {
             "leaves" | "yellowing leaves" | "dead leaves" | "needles" | "dead needles"
             | "fronds" | "old fronds" | "dead fronds" => true,
-            "flowers" | "umbels" | "petals" | "centres" => true,
+            "flowers" | "umbels" | "petals" | "centres" | "tassels" => true,
             "fruits" => !self.fruit_stays,
             _ => false,
         }
@@ -294,6 +294,8 @@ pub(super) fn give_presets_seasons(kind: PlantKind, index: usize, params: &mut P
             Some(YELLOW)
         }
         (PlantKind::Tree, "Apple tree" | "Black locust" | "Willow") => Some(YELLOW),
+        (PlantKind::Tree, "White willow" | "Goat willow") => Some(YELLOW),
+        (PlantKind::Tree, "Aspen") => Some(GOLD),
         (PlantKind::Tree, "Cherry blossom" | "Rowan") => Some(ORANGE),
         (PlantKind::Tree, "Maple (autumn)") => Some(RED),
         (PlantKind::Tree, "Beech" | "Horse chestnut") => Some(COPPER),
@@ -304,6 +306,9 @@ pub(super) fn give_presets_seasons(kind: PlantKind, index: usize, params: &mut P
         (PlantKind::Bush, "Red dogwood" | "Bramble") => Some(PURPLE),
         (PlantKind::Bush, "Bilberry" | "Rose bush") => Some(RED),
         (PlantKind::Bush, "Spindle") => Some(PINK),
+        (PlantKind::Bush, "Alder buckthorn") => Some(YELLOW),
+        (PlantKind::Bush, "Guelder rose") => Some(PURPLE),
+        (PlantKind::Bush, "Sea buckthorn") => Some(DULL),
         (PlantKind::Conifer, "European larch") => Some(GOLD),
         (PlantKind::Grass, _) => Some(STRAW),
         (PlantKind::Fern, "Bracken" | "Forest fern") => Some(BRACKEN),
@@ -314,8 +319,9 @@ pub(super) fn give_presets_seasons(kind: PlantKind, index: usize, params: &mut P
         seasons.autumn_edge = edge;
     }
     match (kind, name) {
-        // Box, holly and privet keep their leaves; broom is green twigs all year.
-        (PlantKind::Bush, "Box" | "Holly" | "Privet" | "Privet hedge" | "Broom") => {
+        // Box, holly, privet and periwinkle keep their leaves; broom is green twigs
+        // all year.
+        (PlantKind::Bush, "Box" | "Holly" | "Privet" | "Privet hedge" | "Broom" | "Periwinkle") => {
             seasons.habit = LeafHabit::Evergreen;
         }
         (PlantKind::Conifer, "European larch") => seasons.habit = LeafHabit::Deciduous,
@@ -327,7 +333,13 @@ pub(super) fn give_presets_seasons(kind: PlantKind, index: usize, params: &mut P
         (PlantKind::Tree, "Rowan")
             | (
                 PlantKind::Bush,
-                "Hawthorn" | "Dog rose" | "Spindle" | "Berry bush" | "Rose bush"
+                "Hawthorn"
+                    | "Dog rose"
+                    | "Spindle"
+                    | "Berry bush"
+                    | "Rose bush"
+                    | "Guelder rose"
+                    | "Sea buckthorn"
             )
     ) {
         seasons.fruit_stays = true;
