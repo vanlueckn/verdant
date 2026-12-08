@@ -209,6 +209,7 @@ default camera unless flags say otherwise.
 | `compound-leaves` | `--kind tree --preset ash`, `rowan`, `locust`, `chestnut`, each `--no-ui --wind 0 --zoom 3 --look 0.75`, shrunk to 800×450, laid out 2×2: 1600×900 |
 | `seasons` | `--kind tree --preset oak` and `--kind bush --preset dogwood`, each `--no-ui --wind 0` with `--season summer`, `autumn`, `winter`, shrunk to 533×300, laid out 3×2: 1599×600 |
 | `recipes` | `--kind recipe --preset 0` to `7`, each cropped to columns 320–1280, shrunk to 480×450, laid out 4×2 with its name under it: 1600×750 |
+| `hedges` | `--kind bush --preset "privet hedge"` and `"hornbeam hedge"`, each `--no-ui --wind 0 --zoom 1.6 --look 0.5`, shrunk to 800×450, side by side: 1600×450 |
 | `recipes-night` | `--kind recipe --preset 0`, `1`, `5`, `7` with `--scene night`, the same crop, one row of four shrunk to 1600×375 |
 
 - The first eight and the first four glow pictures stay at 1600×900. The wood, bark,
@@ -1091,6 +1092,74 @@ counts as styled). `Season::Summer` is the default and changes nothing.
 - Not done: spring (fresh leaves, blossom), snow, marcescent leaves (young beech and
   oak keep brown leaves through winter), and leaves varying in colour across one
   crown: a part has one picture, and splitting it would change the geometry.
+
+## Hedges
+
+`plant/hedge.rs`, `WoodyParams::clip` (`ClipShape::Off` by default: an unclipped
+plant runs the old code path, `walk` with the branch's own length, and the stored
+hashes hold).
+
+- **Cut by halving.** `grow` walks a branch as before, inside a closure (`walk`) that
+  draws the same numbers however long the branch is. With `Shears`, walks on clones
+  of the branch's generator halve the length (`CUTS`, 10 times) until every joint past
+  the foot lies inside the body less `inset` (a third of a leaf card), then the branch
+  is walked for real. A cut branch is at least `SHORTEST_CUT`. The cut differs between
+  passes (sag, light), which is safe: it changes no count of children or of draws on
+  anything but the twig's own generator.
+- **What grows from a cut branch keeps its length.** Children use `b.length` (the
+  uncut length), so they reach the surface and are cut in turn; a cut twig keeps
+  `leaf_nodes(b)` of its uncut length, its leaves crowded on the stub. That is the
+  dense skin. Organs along a branch use the cut length.
+- **Stems stand clear of the surface.** A stem on the edge of the body, or leaning out
+  of it, was cut back to centimetres and its limbs left it at the ground:
+  `bush_stems_lean_with_the_plant_and_do_not_swing` counts anything under 2% of the
+  height as a stem and found it swinging. The row ends `Shears::room` inside the
+  ends, and a stem's lean is cut by 0.6 until its point twice `room` below the top
+  is inside by half of that (tested at 0.9 of the height, the top's own margin ruled
+  out every lean and all stems stood upright). `branch_start` 0.06 on the presets
+  keeps limbs off the ground.
+- **Inset.** The wood ends a third of a leaf card inside the body, at most half of
+  the top's half width (or a narrow body would hold no wood), 0.02 m on a plant
+  without leaves. A cut shoot is at least three times as long as its collar is
+  thick, as a broken limb is, so it comes out of the wood it leaves.
+- **Stiff wood.** With the first presets' flexibility (1.1, the Privet bush's; shrubs
+  start from 1.5) the privet hedge's bark was drawn
+  out by 0.25 at most in wind 2.5 (`limbs_are_not_drawn_out_in_wind` allows 0.2): the
+  leaves of a full shoot weigh on a stub. The presets use 0.35, and a clipped hedge
+  barely moves in wind anyway.
+- **Leaves on the skin.** `foliage` takes the body's normal as the outward direction,
+  flattens a leaf pointing out of the body by `FLATTEN`, and shades leaves away from
+  `Shears::core` (the middle of the body) instead of the crown centre. The leaves of
+  the sides stand upright, so their floor is raised by half the card's width; at
+  0.02 the full level's leaves reached 8 cm under the ground.
+- **Leaves at lower levels.** A bush's leaves grow up to threefold at a lower level
+  (no `LONGEST_LEAF`); on a hedge the lowest level stood a metre out of its body.
+  A clipped plant's leaves are grown to `CLIPPED_LEAF_GROWTH` (1.6) of their card at
+  most.
+- **Triangles.** Wood is most of a hedge: the first privet hedge (ramify 2, leaf cards
+  of 0.16 m) was 145 000 triangles at full detail, 60 000 of them bark at a later try.
+  The presets (`levels` 3, `ramify` 1.3, cards of 0.2 and 0.24 m) are about 77 000 and
+  75 000; a single Privet bush is 70 000. Two orders with more side shoots were worse:
+  twigs keep the leaves (and so the joints) of their uncut length.
+- **Leafy to the ground.** With the shrubs' round crown (`crown_taper` 0, the lowest
+  limbs shortest) and the first presets' limbs leaving at 55° (`upward` 0.4 and
+  0.45), the lower third of both
+  hedges was bare stems under a leafy box, a row of standards rather than a hedge.
+  A conical crown (`crown_taper` 1, the lowest limbs longest) with limbs leaving at 65°
+  and `upward` 0.15 reaches the lower sides, and costs fewer triangles.
+- **Seen and left:** in winter the hornbeam is a row of bare stems with short twigs;
+  the cut stubs are too fine to show the body, and a real one would keep its brown
+  leaves. The voxel level is scattered cubes, as on every bush.
+- **Age.** A hedge's `stems` and `stem_spread` do not age (a row is planted at once);
+  its height goes from 0.35 to 1.1 of its own and `clip.width` from 0.5 to 1.2.
+  These ranges are written into the bush presets that are clipped
+  (`give_presets_growth`); a tree or bush clipped in the panel or a file keeps the
+  ranges of its unclipped preset. A body shorter than it is wide is as long as wide.
+- **Tests**: `a_hedge_is_clipped_to_one_body` (nothing but leaves outside the body,
+  no leaf under the ground, lower levels' leaves within two cards of it, and leaves
+  near the surface over 90% of 20 cm cells of both sides and the top),
+  `a_young_hedge_is_lower_and_narrower`, `files_from_before_hedges_grow_what_they_did`,
+  the unit tests in `hedge.rs`, and every test that walks the presets.
 
 ## Remains
 

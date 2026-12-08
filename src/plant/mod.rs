@@ -19,6 +19,7 @@ mod conifer;
 mod flower;
 mod frond;
 mod grass;
+mod hedge;
 mod light;
 mod organs;
 pub mod recipe;
@@ -30,6 +31,7 @@ mod woody;
 pub use age::{AgeRange, Growth};
 pub use cards::CardAtlas;
 pub use collision::{Capsule, Collision, CollisionOptions, Sphere};
+pub use hedge::{Clip, ClipShape};
 pub use organs::{Beard, Flesh, Fringe, OrganKind, Organs, Strands, Thorns, TipOrgan};
 pub use recipe::{Attach, AxisRule, Grows, LeafRule, Place, RecipeParams};
 pub use season::{LeafHabit, Season, Seasons};
@@ -140,6 +142,8 @@ impl PlantKind {
                 "Broom",
                 "Bilberry",
                 "Spindle",
+                "Privet hedge",
+                "Hornbeam hedge",
             ],
             PlantKind::Tree => &[
                 "Oak",
@@ -1280,6 +1284,9 @@ pub struct WoodyParams {
     /// none unless set.
     #[serde(default)]
     pub organs: Organs,
+    /// Clipped into a hedge: the shoots are cut back to one body every year and
+    /// sprout densely below the cuts. Not clipped unless set.
+    pub clip: Clip,
     /// How far the last order of branches has grown, 0 to 1: a young plant's newest
     /// shoots are still short. 1 (the default) grows them to full length.
     pub shoots: f32,
@@ -1294,6 +1301,7 @@ impl Default for WoodyParams {
             look: PlantLook::default(),
             seasons: Seasons::default(),
             organs: Organs::default(),
+            clip: Clip::default(),
             shoots: 1.0,
             growth: Growth::default(),
             wood: Wood::default(),
@@ -2660,6 +2668,86 @@ impl WoodyParams {
                 fruit_hang: 0.03,
                 fruit_color: [0.9, 0.25, 0.5],
                 fruit_blush: [0.95, 0.55, 0.15],
+                ..base
+            },
+            // Privet hedge: privet planted in a row, three plants to a metre, and
+            // clipped to a box a little narrower at the top, its edges rounded.
+            21 => Self {
+                clip: Clip {
+                    shape: ClipShape::Hedge,
+                    length: 4.0,
+                    width: 0.8,
+                    batter: 0.15,
+                    round: 0.25,
+                },
+                arrangement: Phyllotaxis::Opposite,
+                height: 1.6,
+                trunk_radius: 0.022,
+                stems: 12,
+                stem_spread: 20.0,
+                levels: 3,
+                branches: 6,
+                ramify: 1.3,
+                // Leafy to the foot, with limbs that leave low and spread wide.
+                branch_start: 0.06,
+                branch_angle: 65.0,
+                branch_length: 0.8,
+                // The lowest limbs are the longest and reach out level, so that the
+                // sides are in leaf down to the ground.
+                crown_taper: 1.0,
+                upward: 0.15,
+                // The sides get the light; the clipped skin shades the inside.
+                light: 0.4,
+                shed: 0.05,
+                bark_color: [0.4, 0.38, 0.34],
+                leaf_shape: LeafShape::Lanceolate,
+                leaf_size: 0.2,
+                leaf_density: 12.0,
+                leaf_color: [0.08, 0.26, 0.07],
+                leaf_accent: [0.14, 0.32, 0.1],
+                // Cut every year, the shoots are short and the twigs of the skin hold
+                // one another: a clipped hedge hardly moves in the wind.
+                wood: Wood {
+                    flexibility: 0.35,
+                    ..base.wood
+                },
+                ..base
+            },
+            // Hornbeam hedge: a tall garden hedge cut with a steep batter, wide at the
+            // foot so that its lower sides stay in leaf, the top nearly flat.
+            22 => Self {
+                clip: Clip {
+                    shape: ClipShape::Hedge,
+                    length: 5.0,
+                    width: 1.0,
+                    batter: 0.3,
+                    round: 0.1,
+                },
+                height: 2.2,
+                trunk_radius: 0.03,
+                stems: 12,
+                stem_spread: 20.0,
+                levels: 3,
+                branches: 6,
+                ramify: 1.3,
+                branch_start: 0.06,
+                branch_angle: 65.0,
+                branch_length: 0.8,
+                crown_taper: 1.0,
+                upward: 0.15,
+                gnarl: 0.5,
+                light: 0.4,
+                shed: 0.05,
+                bark_color: [0.5, 0.5, 0.46],
+                leaf_shape: LeafShape::Ovate,
+                leaf_size: 0.24,
+                leaf_density: 10.0,
+                leaf_color: [0.16, 0.36, 0.08],
+                leaf_accent: [0.28, 0.46, 0.12],
+                wood: Wood {
+                    flexibility: 0.35,
+                    ..base.wood
+                },
                 ..base
             },
             _ => base,
@@ -4793,11 +4881,21 @@ fn grow_with(
     let mut builder = Builder {
         lod: *lod,
         look: *spec.params.look(),
-        longest_leaf: match (&spec.params, full_height) {
-            (PlantParams::Tree(_) | PlantParams::Recipe(_), Some(height)) => {
-                Some(height * LONGEST_LEAF)
+        longest_leaf: {
+            let tree = match (&spec.params, full_height) {
+                (PlantParams::Tree(_) | PlantParams::Recipe(_), Some(height)) => {
+                    Some(height * LONGEST_LEAF)
+                }
+                _ => None,
+            };
+            // A clipped plant's leaves stay near its surface at every level.
+            match &spec.params {
+                PlantParams::Tree(p) | PlantParams::Bush(p) if p.clip.on() => {
+                    let clipped = p.leaf_size * hedge::CLIPPED_LEAF_GROWTH;
+                    Some(tree.map_or(clipped, |tree| tree.min(clipped)))
+                }
+                _ => tree,
             }
-            _ => None,
         },
         cards: (spec.kind().has_cards() && lod.cards > 0 && !lod.voxels)
             .then(|| cards::plan(spec, lod.cards, lod.rings))

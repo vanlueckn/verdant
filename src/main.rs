@@ -27,7 +27,7 @@ use bevy_egui::{
 use verdant::{
     export::{ExportOptions, write_glb, write_seasons},
     plant::{
-        Along, Attach, AxisRule, Collision, CollisionOptions, ConeShape, ConiferHabit,
+        Along, Attach, AxisRule, ClipShape, Collision, CollisionOptions, ConeShape, ConiferHabit,
         ConiferParams, Face, FernParams, FlowerParams, GlowGroup, GlowPlace, GrassFlower,
         GrassParams, Grows, LeafHabit, LeafRule, Lod, Mass, OrganKind, Organs, PalmParams,
         Phyllotaxis, Place, Plant, PlantGlow, PlantKind, PlantLook, PlantParams, PlantSpec,
@@ -2213,6 +2213,24 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.pick("bark", &mut p.bark, &BarkStyle::ALL, BarkStyle::label);
         e.color("bark colour", &mut p.bark_color);
     });
+    e.section("Clipping", |e| {
+        let clip = &mut p.clip;
+        e.pick(
+            "clipped to",
+            &mut clip.shape,
+            &ClipShape::ALL,
+            ClipShape::label,
+        );
+        if !clip.on() {
+            return;
+        }
+        e.under(|e| {
+            e.f("length (m)", &mut clip.length, 0.5..=30.0);
+            e.f("width (m)", &mut clip.width, 0.2..=4.0);
+            e.f("batter", &mut clip.batter, 0.0..=0.8);
+            e.f("rounded edges", &mut clip.round, 0.0..=1.0);
+        });
+    });
     wood_controls(e, &mut p.wood);
     e.section("Leaves", |e| {
         e.check("leaves", &mut p.leaves);
@@ -3182,12 +3200,13 @@ mod tests {
     /// find. The thorns' default, then 8 branch levels, was pulled to the slider's 3.
     #[test]
     fn controls_that_appear_change_nothing() {
-        let switches: [(&str, fn(&mut Organs)); 5] = [
-            ("thorns", |o| o.thorns.density = 5.0),
-            ("hairs", |o| o.fringe.density = 50.0),
-            ("beards", |o| o.beard.density = 1.0),
-            ("strands", |o| o.strands.count = 3),
-            ("twig ends", |o| o.tip.kind = OrganKind::Orb),
+        let switches: [(&str, fn(&mut WoodyParams)); 6] = [
+            ("thorns", |p| p.organs.thorns.density = 5.0),
+            ("hairs", |p| p.organs.fringe.density = 50.0),
+            ("beards", |p| p.organs.beard.density = 1.0),
+            ("strands", |p| p.organs.strands.count = 3),
+            ("twig ends", |p| p.organs.tip.kind = OrganKind::Orb),
+            ("clipping", |p| p.clip.shape = ClipShape::Hedge),
         ];
         let mut changed = Vec::new();
         for kind in [PlantKind::Tree, PlantKind::Bush] {
@@ -3195,7 +3214,7 @@ mod tests {
                 for (switch, on) in switches {
                     let mut before = kind.preset(index);
                     match &mut before {
-                        PlantParams::Tree(p) | PlantParams::Bush(p) => on(&mut p.organs),
+                        PlantParams::Tree(p) | PlantParams::Bush(p) => on(p),
                         _ => unreachable!(),
                     }
                     let mut after = before.clone();
