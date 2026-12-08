@@ -20,6 +20,7 @@ mod flower;
 mod frond;
 mod grass;
 mod hedge;
+pub mod impostor;
 mod light;
 mod organs;
 pub mod recipe;

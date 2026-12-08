@@ -288,6 +288,9 @@ fn tools() -> Value {
                 "collision": { "type": "boolean", "description": "Add collision shapes: capsules along the trunk and limbs (KHR_implicit_shapes, KHR_physics_rigid_bodies)" },
                 "collision_leaves": { "type": "boolean", "description": "Add spheres over the foliage as well; implies collision" },
                 "collision_thinnest": { "type": "number", "description": "The thinnest limb, by radius in metres, that gets capsules (0.04); implies collision" },
+                "impostor": { "type": "boolean", "description": "Add an octahedral impostor as the last level: one quad and an atlas of pictures from over the upper half of the sky, which a renderer turns to the eye" },
+                "impostor_frames": { "type": "integer", "minimum": 2, "maximum": 32, "description": "Pictures along each side of the impostor's atlas (12); implies impostor" },
+                "impostor_size": { "type": "integer", "minimum": 16, "maximum": 512, "description": "Width of one picture of the impostor, pixels (128); implies impostor" },
             }),
         ),
     ])
@@ -378,7 +381,13 @@ fn call(name: &str, arguments: &Value) -> Result<Vec<Value>, String> {
             ];
             numbers(
                 arguments,
-                &["lods", "texture_size", "collision_thinnest"],
+                &[
+                    "lods",
+                    "texture_size",
+                    "collision_thinnest",
+                    "impostor_frames",
+                    "impostor_size",
+                ],
                 &mut command,
             )?;
             switches(
@@ -391,6 +400,7 @@ fn call(name: &str, arguments: &Value) -> Result<Vec<Value>, String> {
                     "save_params",
                     "collision",
                     "collision_leaves",
+                    "impostor",
                 ],
                 &mut command,
             )?;

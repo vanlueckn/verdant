@@ -523,6 +523,51 @@ at a distance. With `--cards` as well, the level before the last keeps its cards
 cargo run --release -- export --kind tree --preset oak --voxels
 ```
 
+#### An octahedral impostor after the last level
+
+`--impostor` adds one more level after the last: a single quad that a renderer turns
+to the eye, showing the plant as it was pictured from the nearest directions. The
+pictures sit in an atlas of `--impostor-frames` × `--impostor-frames` (12 by default,
+144 views about 16° apart), each `--impostor-size` pixels wide (128), laid out by a
+hemi-octahedral map of the upper half of the sky: the middle of the atlas looks
+straight down, its border along the horizon. A renderer blends the three pictures
+nearest to the way it sees the plant, so from a train window a far crown stays
+round and keeps its light side to the sun, and from a bridge it is a crown seen from
+above, not two crossed cards.
+
+- Each picture is an orthographic view of the sphere around the full plant (grown so
+  the plant keeps a sixteenth of the picture clear of its edges, where the atlas's
+  smaller mip levels would mix in the next picture), square on to its direction; up is the plant's up, and −z when looking straight down.
+  Direction `d` (towards the eye) of picture `(i, j)`: `o = (2i/(n−1) − 1, 2j/(n−1) − 1)`,
+  `p = ((o.x + o.y)/2, (o.x − o.y)/2)`, `d = normalize(p.x, 1 − |p.x| − |p.y|, p.y)`.
+- The colour map is sRGB with the share of each pixel the plant covers in alpha (3×3
+  samples a pixel). The normal map holds the normal in the plant's own frame (not a
+  tangent-space map), `rgb · 2 − 1`, and in alpha the share of the sky's light that
+  reaches the place past the crown (the same canopy as `--crown-shade`). A leaf seen
+  from behind gives its normal turned to the eye. Around the plant every picture is
+  filled out with the colours at its edge, so filtering doesn't darken the outline.
+- In the file it is a part with the material `octahedral_impostor` (alpha mask,
+  double-sided) whose `extras.verdant.octahedral_impostor` gives `layout`
+  (`"hemi-octahedral"`), `frames`, `frame_size`, `center` and `radius` of the
+  pictured sphere. The quad is a square through `center`, facing +z, as wide as the
+  sphere; its node ends in `_LOD<n>` like the others. A viewer that knows nothing of
+  impostors draws a flat square with the atlas on it.
+- With `--seasons` each season gets its own atlas, all framing the summer plant, so
+  the quad stays one mesh in the shared buffer. The sky light is each season's own: a
+  bare winter tree is lit inside, as its near levels are.
+- In `MSFT_lod` the impostor runs on to where the plant was culled before, and the
+  last level hands over to it at the geometric mean of its own band's ends (the
+  export's summary and `extras.verdant.lods` say the same).
+- Baking runs on the CPU, the pictures shared out over the processor's threads: the
+  Beech preset's export with its three seasons and the impostor takes 0.9 s.
+- The Verdant viewer does not draw it. The Connected Rails train simulator does
+  (`crates/world-render/src/octahedral.wesl` there), and its vegetation mod builds
+  plants with it (`tools/vegetation/import_verdant.py`).
+
+```bash
+cargo run --release -- export --kind tree --preset beech --impostor
+```
+
 ### Parameter files
 
 A plant's parameters (kind, seed, detail and every slider) can be kept as a JSON file
@@ -1397,7 +1442,7 @@ This is the fourth step of [FANTASY_PLAN.md](FANTASY_PLAN.md).
 
 | Path | Contents |
 |---|---|
-| `src/plant/` | parameters, presets and the generators for each kind; `light.rs` is the light inside a crown (for competition for light and crown shade), `collision.rs` the collision shapes, `hedge.rs` the body a hedge is clipped to, `organs.rs` what a woody plant carries besides leaves and fruits, `recipe.rs` plants from recipes |
+| `src/plant/` | parameters, presets and the generators for each kind; `light.rs` is the light inside a crown (for competition for light and crown shade), `collision.rs` the collision shapes, `impostor.rs` the pictures of an octahedral impostor, `hedge.rs` the body a hedge is clipped to, `organs.rs` what a woody plant carries besides leaves and fruits, `recipe.rs` plants from recipes |
 | `src/meshdata.rs` | mesh building blocks: tubes, leaves, cards, ellipsoids, turned shapes; the simplifier and mesh optimizer passes |
 | `src/texture.rs` | procedural bark, skin, leaf, petal, blossom and fruit textures, their gradients and cells, and their glow maps |
 | `src/export.rs` | the `.glb` writer |
