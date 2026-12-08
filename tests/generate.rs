@@ -4706,3 +4706,166 @@ fn seasons_share_one_buffer() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The hedge presets: index and name.
+fn hedges() -> Vec<(usize, &'static str)> {
+    PlantKind::Bush
+        .presets()
+        .iter()
+        .enumerate()
+        .filter(
+            |(i, _)| match PlantSpec::preset(PlantKind::Bush, *i, 1).params {
+                PlantParams::Bush(p) => p.clip.on(),
+                _ => false,
+            },
+        )
+        .map(|(i, name)| (i, *name))
+        .collect()
+}
+
+#[test]
+fn a_hedge_is_clipped_to_one_body() {
+    let found = hedges();
+    assert!(found.len() >= 2, "{found:?}");
+    for (i, name) in found {
+        for seed in seeds() {
+            let spec = PlantSpec::preset(PlantKind::Bush, i, seed);
+            let PlantParams::Bush(p) = &spec.params else {
+                unreachable!()
+            };
+            let (length, height, clip) = (p.clip.length, p.height, p.clip);
+            // Half the width across the row at height `y`, as the body narrows.
+            let across =
+                |y: f32| clip.width * 0.5 * (1.0 - clip.batter * (y / height).clamp(0.0, 1.0));
+            let plant = generate(&spec);
+            // The wood stays inside the body; the leaves on the cut shoots reach out
+            // over it by no more than a leaf.
+            for part in &plant.parts {
+                let reach = if part.name.contains("leaves") {
+                    p.leaf_size * 1.2
+                } else {
+                    0.02
+                };
+                for v in &part.mesh.positions {
+                    assert!(
+                        v[0].abs() <= length * 0.5 + reach
+                            && v[2].abs() <= across(v[1]) + reach
+                            && v[1] <= height + reach,
+                        "{name} seed {seed}: {} at {v:?} is outside the hedge",
+                        part.name
+                    );
+                    // Leaves stand upright on the sides and lie flat at the foot.
+                    assert!(
+                        v[1] > -0.05,
+                        "{name} seed {seed}: {} at {v:?} is under the ground",
+                        part.name
+                    );
+                }
+            }
+            // A lower level grows its leaves to cover for the rest, never far out of
+            // the body.
+            for (_, level) in generate_lods(&spec, 4).iter().skip(1) {
+                for part in level.parts.iter().filter(|p| p.name.contains("leaves")) {
+                    let reach = p.leaf_size * 2.0;
+                    for v in &part.mesh.positions {
+                        assert!(
+                            v[0].abs() <= length * 0.5 + reach
+                                && v[2].abs() <= across(v[1]) + reach
+                                && v[1] <= height + reach,
+                            "{name} seed {seed}: a lower level's leaf at {v:?} is outside"
+                        );
+                    }
+                }
+            }
+            // It is one body, not a row of bushes: leaves cover both sides and the top
+            // in cells of 20 cm, near the surface.
+            let leaves = part(&plant, "leaves");
+            let cell = 0.2;
+            let (nx, ny, nz) = (
+                ((length - 0.5) / cell) as usize,
+                ((height * 0.75) / cell) as usize,
+                ((across(height) * 2.0 - 0.2) / cell).max(1.0) as usize,
+            );
+            let mut sides = [vec![false; nx * ny], vec![false; nx * ny]];
+            let mut top = vec![false; nx * nz];
+            for v in &leaves.positions {
+                let x = ((v[0] + length * 0.5 - 0.25) / cell).floor();
+                if x < 0.0 || x >= nx as f32 {
+                    continue;
+                }
+                let y = ((v[1] - height * 0.2) / cell).floor();
+                if y >= 0.0 && y < ny as f32 && v[2].abs() > across(v[1]) - 0.25 {
+                    let side = usize::from(v[2] > 0.0);
+                    sides[side][y as usize * nx + x as usize] = true;
+                }
+                // The band along the top is centred on the row.
+                let z = ((v[2] + nz as f32 * cell * 0.5) / cell).floor();
+                if z >= 0.0 && z < nz as f32 && v[1] > height - 0.25 {
+                    top[z as usize * nx + x as usize] = true;
+                }
+            }
+            let share = |cells: &[bool]| {
+                cells.iter().filter(|&&c| c).count() as f32 / cells.len().max(1) as f32
+            };
+            for (what, cells) in [
+                ("one side", &sides[0]),
+                ("the other side", &sides[1]),
+                ("the top", &top),
+            ] {
+                assert!(
+                    share(cells) > 0.9,
+                    "{name} seed {seed}: {what} is covered in {:.0}% of its cells",
+                    share(cells) * 100.0
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_young_hedge_is_lower_and_narrower() {
+    for (i, name) in hedges() {
+        let young = generate(&aged(PlantKind::Bush, i, 7, 0.1));
+        let grown = generate(&PlantSpec::preset(PlantKind::Bush, i, 7));
+        let width = |plant: &Plant| {
+            plant
+                .parts
+                .iter()
+                .flat_map(|p| &p.mesh.positions)
+                .map(|v| v[2].abs())
+                .fold(0.0f32, f32::max)
+        };
+        assert!(young.height < grown.height * 0.75, "{name}");
+        assert!(width(&young) < width(&grown), "{name}");
+        // The row is planted all at once: as long young as grown.
+        let long = |plant: &Plant| {
+            plant
+                .parts
+                .iter()
+                .filter(|p| p.name == "bark")
+                .flat_map(|p| &p.mesh.positions)
+                .map(|v| v[0].abs())
+                .fold(0.0f32, f32::max)
+        };
+        assert!(long(&young) > long(&grown) * 0.8, "{name}");
+    }
+}
+
+#[test]
+fn files_from_before_hedges_grow_what_they_did() {
+    let spec = PlantSpec::preset(PlantKind::Bush, 1, 7);
+    let mut json: serde_json::Value = serde_json::from_str(&spec.to_json()).unwrap();
+    let params = json["params"]["Bush"].as_object_mut().unwrap();
+    assert!(params.remove("clip").is_some());
+    let old = PlantSpec::from_json(&json.to_string()).unwrap();
+    assert_eq!(old, spec);
+    assert!(same(&generate(&old), &generate(&spec)));
+    // Part of the clip is enough: the rest is as by default.
+    json["params"]["Bush"]["clip"] = serde_json::json!({ "shape": "hedge", "width": 1.5 });
+    let PlantParams::Bush(p) = PlantSpec::from_json(&json.to_string()).unwrap().params else {
+        panic!("a bush")
+    };
+    assert!(p.clip.on());
+    assert_eq!(p.clip.width, 1.5);
+    assert_eq!(p.clip.length, verdant::plant::Clip::default().length);
+}

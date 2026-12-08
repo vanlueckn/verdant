@@ -166,7 +166,7 @@ alpha-tested needles drawn up close. `NANITE_PLAN.md` says how to close the gap.
 |---|---|---|
 | grass | Meadow grass, Tall dry grass, Lawn tuft, Reeds, Wheat, Wild oats, Pampas grass, Flowering meadow, Clover lawn, Bluebell grass, Glow grass, Aurora grass | seed heads (six types), flowers (four types) |
 | flower | Daisy, Tulip, Poppy, Sunflower, Bluebell cluster, Neon orchid, Opal lily | stem and ground leaves |
-| bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle | leaves, flowers (single or in umbels), berries, organs |
+| bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle, Privet hedge, Hornbeam hedge | leaves, flowers (single or in umbels), berries, organs, clipped into a hedge |
 | tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm, Ash, Rowan, Black locust, Horse chestnut | leaves (simple or compound), flowers (single or in umbels), fruits, organs |
 | conifer | Spruce, Pine, Cypress, Crystal spruce, Scots pine, Norway spruce, Silver fir, European larch, Douglas fir, Common juniper | cones or juniper berries, lost branches, hanging shoots, dead stubs, single needles up close |
 | palm | Coconut palm, Date palm, Young palm, Sunset palm | coconuts or dates |
@@ -192,6 +192,38 @@ on it; the four presets use three, as a twig here stands for a small branch with
 side shoots. Random recipes still pick only simple leaves, so they grow what they did.
 
 ![Close-ups of the Ash, Rowan, Black locust and Horse chestnut presets](docs/compound-leaves.png)
+
+### Clipped hedges
+
+A tree or bush can be clipped into a hedge (`clip` in a parameter file, the Clipping
+section of the panel; off unless set). `Hedge` cuts it to one long body along x:
+`length`, `width` at the foot, `batter` (how much narrower the top is, 0 to 0.8: a
+hedge cut wider at the foot keeps its lower sides in leaf) and `round` (how far the
+edges are rounded off, 0 sharp to 1 a half-round top). The body is as tall as the
+plant's `height`.
+
+![Privet hedge and Hornbeam hedge](docs/hedges.png)
+
+The stems are planted in a row along the hedge and grow on past its top. Every branch
+that would leave the body is cut where it reaches it, a third of a leaf card inside
+the surface, and whatever grows from it is as long as it would have been, so it
+reaches the surface and is cut there too. A cut shoot keeps all the leaves its full
+length would have carried, crowded onto what is left of it: the buds below every cut
+break, and a clipped hedge is a dense skin of short leafy shoots over bare wood,
+which the competition for light thins further inside. The leaves on the skin lie along
+it and face out of it, and are shaded as one surface on each side, the top and the
+ends. Nothing of this draws a random number, and a plant that is not clipped grows
+exactly what it did.
+
+| Preset | Body | Notes |
+|---|---|---|
+| Privet hedge | 4 × 0.8 m, 1.6 m tall, slight batter, rounded edges | evergreen, about 77 000 triangles at full detail |
+| Hornbeam hedge | 5 × 1.0 m, 2.2 m tall, steep batter, nearly flat top | yellow in autumn, bare in winter |
+
+A clipped hedge's wood is stiffer than the shrub's (its shoots are short and hold one
+another), so it hardly moves in the wind. A young hedge (`--age`) is cut lower and
+narrower around the same row of plants; an old one a little wider. Cards and voxels
+work on hedges as on any bush.
 
 ### Pines and ragged spruces
 
@@ -1353,7 +1385,7 @@ This is the fourth step of [FANTASY_PLAN.md](FANTASY_PLAN.md).
 
 | Path | Contents |
 |---|---|
-| `src/plant/` | parameters, presets and the generators for each kind; `light.rs` is the light inside a crown (for competition for light and crown shade), `collision.rs` the collision shapes, `organs.rs` what a woody plant carries besides leaves and fruits, `recipe.rs` plants from recipes |
+| `src/plant/` | parameters, presets and the generators for each kind; `light.rs` is the light inside a crown (for competition for light and crown shade), `collision.rs` the collision shapes, `hedge.rs` the body a hedge is clipped to, `organs.rs` what a woody plant carries besides leaves and fruits, `recipe.rs` plants from recipes |
 | `src/meshdata.rs` | mesh building blocks: tubes, leaves, cards, ellipsoids, turned shapes; the simplifier and mesh optimizer passes |
 | `src/texture.rs` | procedural bark, skin, leaf, petal, blossom and fruit textures, their gradients and cells, and their glow maps |
 | `src/export.rs` | the `.glb` writer |
@@ -1362,7 +1394,7 @@ This is the fourth step of [FANTASY_PLAN.md](FANTASY_PLAN.md).
 | `src/main.rs` | the viewer and the command line |
 | `src/mcp.rs` | `verdant mcp`, the tools for an agent |
 | `tests/mcp.rs` | starts `verdant mcp` and speaks to it as a client does |
-| `tests/generate.rs` | checks every preset: sound meshes, bounds, determinism, glTF round trip, parameter files, levels of detail, the simplifier and optimizer passes, glow, looks, organs, recipes (the presets and random ones), crown shade, collision shapes in the file, that no part comes off the plant, in still air or in wind, and that every preset is still the plant stored in `tests/presets.snapshot` |
+| `tests/generate.rs` | checks every preset: sound meshes, bounds, determinism, glTF round trip, parameter files, levels of detail, the simplifier and optimizer passes, glow, looks, organs, recipes (the presets and random ones), crown shade, collision shapes in the file, hedges cut to their body, that no part comes off the plant, in still air or in wind, and that every preset is still the plant stored in `tests/presets.snapshot` |
 
 ## Sources
 
@@ -1471,6 +1503,10 @@ The rules above come from these works:
   thickness is what the rule says, not what they carry. A recipe that asks for more
   than the budget is cut off where the budget runs out, which can leave one side of a
   plant fuller than the other.
+- A hedge is the one clipped shape: no balls, cones or other topiary. Its cuts are not
+  drawn (the leaves crowded on each cut shoot cover them), it is always straight along
+  x, and a hornbeam or beech hedge does not keep its brown leaves through winter as a
+  real one does.
 - Textures are stylised and generated per plant, not shared in an atlas.
 - The viewer loads parameter files, not `.glb` files; the parameters in a `.glb`
   (`extras.verdant.spec`) are the same data.

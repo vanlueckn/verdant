@@ -612,6 +612,18 @@ fn bush(p: &WoodyParams, _name: &str) -> Vec<AgeRange> {
         ));
     }
     ranges.extend(organs(p, 0.5, p.height * 0.25));
+    if p.clip.on() {
+        // A hedge is planted as a row of young plants all at once, kept low and narrow
+        // while it thickens, then cut a little further out every year.
+        for path in ["stems", "stem_spread"] {
+            ranges.retain(|r| r.path != path);
+        }
+        set(
+            &mut ranges,
+            late(range("height", p.height * 0.35, p.height * 1.1), SLOWING),
+        );
+        ranges.push(range("clip.width", p.clip.width * 0.5, p.clip.width * 1.2));
+    }
     ranges
 }
 
