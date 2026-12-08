@@ -35,6 +35,9 @@ use crate::{
     texture::{BarkStyle, GlowPattern, LeafShape, Rgb, leaf_card_aspect},
 };
 
+/// How many of [`BarkStyle::ALL`], from the first, a random recipe picks its skins from.
+const RANDOM_SKINS: u32 = 9;
+
 const GOLDEN_ANGLE: f32 = 2.399_963;
 
 /// The most rules a recipe has; any past these are left out.
@@ -1211,7 +1214,9 @@ impl RecipeParams {
                 curve: r.range(-6.0, 6.0),
                 twist: r.range(-3.0, 3.0),
                 wander: r.range(0.0, 2.0),
-                bark: BarkStyle::ALL[r.below(BarkStyle::ALL.len() as u32) as usize],
+                // The skins there were when random recipes came: a skin added later
+                // would change what every random recipe draws.
+                bark: BarkStyle::ALL[r.below(RANDOM_SKINS) as usize],
                 color: color(r),
                 ..AxisRule::default()
             };

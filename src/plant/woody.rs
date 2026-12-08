@@ -1167,26 +1167,33 @@ impl Grower<'_> {
                 let centre = pos + slide * size * r.range(0.0, 0.3);
                 weight.add(size * size * FLOWER_KG_PER_M2, centre);
                 drag.add(size * size * LEAF_COVER * LEAF_DRAG, centre);
-                self.out
-                    .part("flowers", || MaterialSpec {
-                        texture: TextureSpec::Blossom {
-                            color: p.flower_color,
-                            centre: p.flower_centre,
-                            petals: p.flower_petals,
-                        },
-                        roughness: 0.6,
-                        thin: true,
-                        glow: Glow::default(),
-                        look: Look::default(),
-                    })
-                    .card(
+                let blossom = || MaterialSpec {
+                    texture: TextureSpec::Blossom {
+                        color: p.flower_color,
+                        centre: p.flower_centre,
+                        petals: p.flower_petals,
+                    },
+                    roughness: 0.6,
+                    thin: true,
+                    glow: Glow::default(),
+                    look: Look::default(),
+                };
+                // The head turns by the number a single blossom turns its card by.
+                let spin = r.f32() * TAU;
+                if p.flower_head > 1 {
+                    if self.out.keeps_whole() {
+                        self.umbel(p, pos, facing, size, spin, (sway, limb, phase), &blossom);
+                    }
+                } else {
+                    self.out.part("flowers", blossom).card(
                         pos,
                         centre,
                         facing,
                         size,
-                        r.f32() * TAU,
+                        spin,
                         Wind::new(sway, 0.6, phase).with_limb(limb),
                     );
+                }
                 if blossoms <= 0.0 {
                     break;
                 }
@@ -1268,6 +1275,68 @@ impl Grower<'_> {
             }
         }
         (weight, drag)
+    }
+
+    /// A flat-topped head of `p.flower_head` florets, `width` across, on a stalk from
+    /// the twig at `pos` (an umbel): rays fan out from the top of the stalk to the
+    /// florets, set by the golden angle, so the head draws no random numbers. All of it
+    /// is fixed to the joint it grows from and takes its wind.
+    #[allow(clippy::too_many_arguments)]
+    fn umbel(
+        &mut self,
+        p: &WoodyParams,
+        pos: Vec3,
+        facing: Vec3,
+        width: f32,
+        spin: f32,
+        (sway, limb, phase): (f32, Limb, f32),
+        blossom: &dyn Fn() -> MaterialSpec,
+    ) {
+        let n = p.flower_head;
+        // Heads face the sky, leaning the way the blossom would have faced.
+        let axis = (facing + Vec3::Y * 1.5).normalize_or(Vec3::Y);
+        let (u, v) = {
+            let u = perpendicular(axis);
+            (u, axis.cross(u))
+        };
+        let stalk = (width * 0.025).max(0.0008);
+        let base = pos + axis * width * 0.35;
+        let floret = width * 0.85 / (n as f32).sqrt();
+        let point = |at: Vec3, radius: f32| TubePoint {
+            pos: at,
+            radius,
+            sway,
+            limb,
+        };
+        let mut stalks = vec![[point(pos, stalk), point(base, stalk * 0.8)]];
+        let mut florets = Vec::with_capacity(n as usize);
+        for k in 0..n {
+            let t = ((k as f32 + 0.5) / n as f32).sqrt();
+            let a = k as f32 * GOLDEN_ANGLE + spin;
+            let out = u * a.cos() + v * a.sin();
+            // The rays reach a nearly flat top: the outer florets a little lower.
+            let tip = base + axis * width * (0.25 - 0.1 * t * t) + out * t * width * 0.5;
+            stalks.push([point(base, stalk * 0.45), point(tip, stalk * 0.3)]);
+            florets.push((tip, (axis + out * t * 0.35).normalize(), a));
+        }
+        for ray in &stalks {
+            self.out
+                .part("bark", || bark_material(p.bark, p.bark_color, self.seed))
+                .tube(ray, 3, Vec2::new(1.0, self.bark_v), phase, 0.0);
+        }
+        // The florets are a part of their own, which a level of detail does not thin
+        // out: whether a head is drawn at all is `keeps_whole`'s to say, and a head
+        // thinned again floret by floret left rays bare.
+        for (tip, normal, a) in florets {
+            self.out.part("umbels", blossom).card(
+                tip,
+                tip,
+                normal,
+                floret,
+                a,
+                Wind::new(sway, 0.6, phase).with_limb(limb),
+            );
+        }
     }
 }
 

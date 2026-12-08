@@ -533,6 +533,18 @@ fn tree(p: &WoodyParams, name: &str) -> Vec<AgeRange> {
             &mut ranges,
             range("upward", (p.upward + 0.4).min(0.3), p.upward - 0.1),
         ),
+        // A Lombardy poplar is a column all its life: its limbs stay steep and start
+        // low, its crown narrow.
+        "Lombardy poplar" => {
+            for r in [
+                range("branch_start", p.branch_start, p.branch_start),
+                range("branch_angle", p.branch_angle, p.branch_angle),
+                range("crown_taper", p.crown_taper, p.crown_taper),
+                range("upward", p.upward, p.upward),
+            ] {
+                set(&mut ranges, r);
+            }
+        }
         // An old apple is low and broad, its limbs crooked and propped.
         "Apple tree" => {
             set(
@@ -682,8 +694,8 @@ fn conifer(p: &ConiferParams, name: &str) -> Vec<AgeRange> {
             );
             set(&mut ranges, range("gaps", 0.0, (p.gaps + 0.15).min(0.8)));
         }
-        // A cypress keeps its branches to the ground all its life.
-        "Cypress" => set(&mut ranges, range("crown_start", 0.0, p.crown_start)),
+        // A cypress or a juniper keeps its branches to the ground all its life.
+        "Cypress" | "Common juniper" => set(&mut ranges, range("crown_start", 0.0, p.crown_start)),
         _ => {}
     }
     ranges

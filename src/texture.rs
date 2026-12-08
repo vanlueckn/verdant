@@ -98,10 +98,13 @@ pub enum BarkStyle {
     Crystal,
     /// Ridges winding around the stem.
     Spiral,
+    /// Smooth grey skin over broad, rounded ridges that wander and twist up the stem
+    /// like sinews (hornbeam).
+    Fluted,
 }
 
 impl BarkStyle {
-    pub const ALL: [BarkStyle; 9] = [
+    pub const ALL: [BarkStyle; 10] = [
         BarkStyle::Furrowed,
         BarkStyle::Smooth,
         BarkStyle::Birch,
@@ -111,6 +114,7 @@ impl BarkStyle {
         BarkStyle::Striped,
         BarkStyle::Crystal,
         BarkStyle::Spiral,
+        BarkStyle::Fluted,
     ];
 
     pub fn label(self) -> &'static str {
@@ -124,6 +128,7 @@ impl BarkStyle {
             BarkStyle::Striped => "Striped",
             BarkStyle::Crystal => "Crystal",
             BarkStyle::Spiral => "Spiral ridges",
+            BarkStyle::Fluted => "Fluted",
         }
     }
 
@@ -746,6 +751,21 @@ fn bark(style: BarkStyle, color: Rgb, seed: u32, uv: Vec2) -> Texel {
                 0.5 + 0.5 * (std::f32::consts::TAU * (uv.x * 3.0 + uv.y * 2.0 + wobble)).cos();
             let h = ridge.powf(1.4) * 0.85 + fine * 0.15;
             (h, 0.38 + 0.82 * h)
+        }
+        BarkStyle::Fluted => {
+            // A few broad ridges that wander and turn slowly round the stem, rounded
+            // like sinews under a thin, smooth skin. One turn of the twist per tile
+            // along the stem, so the picture still tiles.
+            let wander = 0.3 * (fbm(uv, (2, 2), 3, seed) - 0.5);
+            let across = uv.x * 4.0 + uv.y + wander;
+            let ridge = (0.5 + 0.5 * (std::f32::consts::TAU * across).cos()).powf(0.7);
+            let mottle = fbm(uv, (5, 3), 3, seed + 13);
+            let streak = fbm(uv, (16, 3), 2, seed + 17);
+            let h = ridge * 0.72 + mottle * 0.14 + fine * 0.14;
+            (
+                h,
+                (0.6 + 0.5 * ridge) * (0.86 + 0.28 * mottle) * (0.94 + 0.12 * streak),
+            )
         }
     };
     // A touch of colour variation keeps large trunks from looking flat.
@@ -1496,6 +1516,7 @@ fn glow_at(spec: &TextureSpec, cells: f32, pattern: GlowPattern, uv: Vec2, texel
                     BarkStyle::Striped => (0.2, 0.45),
                     BarkStyle::Crystal => (0.1, 0.4),
                     BarkStyle::Spiral => (0.04, 0.2),
+                    BarkStyle::Fluted => (0.12, 0.3),
                 };
                 1.0 - smoothstep(low, high, bark(style, color, seed, uv).height)
             }

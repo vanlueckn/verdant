@@ -27,11 +27,11 @@ use bevy_egui::{
 use verdant::{
     export::{ExportOptions, write_glb},
     plant::{
-        Along, Attach, AxisRule, Collision, CollisionOptions, ConiferHabit, ConiferParams, Face,
-        FernParams, FlowerParams, GlowGroup, GlowPlace, GrassFlower, GrassParams, Grows, LeafRule,
-        Lod, Mass, OrganKind, Organs, PalmParams, Phyllotaxis, Place, Plant, PlantGlow, PlantKind,
-        PlantLook, PlantParams, PlantSpec, RecipeParams, Remains, SeedHead, TipOrgan, Wood,
-        WoodyParams, generate,
+        Along, Attach, AxisRule, Collision, CollisionOptions, ConeShape, ConiferHabit,
+        ConiferParams, Face, FernParams, FlowerParams, GlowGroup, GlowPlace, GrassFlower,
+        GrassParams, Grows, LeafRule, Lod, Mass, OrganKind, Organs, PalmParams, Phyllotaxis, Place,
+        Plant, PlantGlow, PlantKind, PlantLook, PlantParams, PlantSpec, RecipeParams, Remains,
+        SeedHead, TipOrgan, Wood, WoodyParams, generate,
     },
     render,
     rng::Rng,
@@ -2191,6 +2191,7 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.f("density", &mut p.flower_density, 0.0..=4.0);
         e.f("size (m)", &mut p.flower_size, 0.01..=0.4);
         e.u("petals", &mut p.flower_petals, 3..=12);
+        e.u("blossoms per head", &mut p.flower_head, 1..=40);
         e.color("petal", &mut p.flower_color);
         e.color("centre", &mut p.flower_centre);
     });
@@ -2588,6 +2589,12 @@ fn conifer_controls(e: &mut Editor, p: &mut ConiferParams) {
         e.check("cones", &mut p.cones);
         e.f("density", &mut p.cone_density, 0.0..=1.0);
         e.f("size (m)", &mut p.cone_size, 0.02..=0.3);
+        e.pick(
+            "shape",
+            &mut p.cone_shape,
+            &ConeShape::ALL,
+            ConeShape::label,
+        );
         e.color("colour", &mut p.cone_color);
     });
 }

@@ -673,6 +673,14 @@ of it: `Builder::part()` sets `MeshData.form`, which `leaf()` reads.
   bush's lower levels changed: their leaves are a large share of their height), and a
   cap on the added length (the Rose bush changed, and a bent leaf can still rise by
   its whole length). Bushes have no cap.
+- **Flower heads** (`WoodyParams::flower_head`, 1 by default: the old single card).
+  Above 1 a blossom is an umbel (`Grower::umbel`): a stalk, rays and florets set by
+  the golden angle. It draws the same numbers as a single blossom (the head turns by
+  the card's spin) and asks `keeps_whole` per head, as fruits do. Its florets are the
+  part `umbels`, which a level only makes coarser: in `flowers` they were thinned a
+  second time and left heads of bare rays. A conifer's
+  `cone_shape` `Berry` draws a fruit-textured sphere in the part `cones` from the same
+  numbers as a cone.
 - **New bark styles** need what the old ones have: relief in the normal map and 5–40%
   of the surface as cracks for the glow (`every_skin_has_relief_and_cracks_to_light`).
 - **Export.** `KHR_materials_iridescence` with minimum and maximum thickness both set
@@ -1061,6 +1069,10 @@ stems'. A rule may name itself.
   (`MeshData::lathe` draws no triangles between two equal rows). The cap's rim was
   smoothed over, and its sides' normals pointed down the stalk
   (`solid_parts_face_outwards`). No organ of an old preset has a repeated point.
+- **Random recipes pick from the first nine skins** (`RANDOM_SKINS`): a skin added
+  to `BarkStyle::ALL` later (`Fluted`, the hornbeam's) would change how many numbers
+  a random recipe draws and with it every random recipe. Add new skins at the end of
+  `ALL` and leave the count alone.
 - **Random recipes** (`RecipeParams::random`, also the panel's "random recipe" button)
   are drawn from the panel's ranges. `random_recipes_hold_together` grows 20 of them
   (about 40 s) at two details, four levels, still air and two moments of wind.

@@ -9,14 +9,15 @@ use bevy::math::{Vec2, Vec3};
 use crate::texture::{LeafShape, NEEDLE_SHADES, mix3, needle_shade_u};
 
 use super::{
-    Builder, CONE_KG_PER_M3, ConiferHabit, ConiferParams, GRAVITY, MaterialSpec, NEEDLE_KG_PER_M2,
-    Taper, WindResponse, add_bark, bark_material, detailed, leaf_material, voxels,
+    Builder, CONE_KG_PER_M3, ConeShape, ConiferHabit, ConiferParams, GRAVITY, Glow, Look,
+    MaterialSpec, NEEDLE_KG_PER_M2, Taper, WindResponse, add_bark, bark_material, detailed,
+    leaf_material, voxels,
     woody::{WEATHERED, dieback},
 };
 use crate::{
     meshdata::{Leaf, Limb, TubePoint, Wind},
     rng::Rng,
-    texture::BarkStyle,
+    texture::{BarkStyle, TextureSpec},
 };
 
 /// The share of the trunk's cross-section that is left for the leader at the very top.
@@ -368,16 +369,15 @@ pub(crate) fn build(
                 if p.cones && !tip && s > 0.4 && r.chance(p.cone_density) {
                     let size = p.cone_size * r.range(0.8, 1.15);
                     let axis = (Vec3::Y + r.unit_vec3() * 0.2).normalize();
-                    out.part("cones", || bark_material(BarkStyle::Scaly, p.cone_color, 7))
-                        .ellipsoid(
-                            // The top of the cone reaches into the branch it hangs from.
-                            base - axis * size * 0.42,
-                            Vec3::new(size * 0.3, size * 0.5, size * 0.3),
-                            axis,
-                            detailed(4.0, detail, 3),
-                            detailed(6.0, detail, 4),
-                            Wind::new(sway, 0.0, phase),
-                        );
+                    cone(
+                        out,
+                        p,
+                        base,
+                        axis,
+                        size,
+                        detail,
+                        Wind::new(sway, 0.0, phase),
+                    );
                 }
             }
             if dead || lost || carded || dies {
@@ -961,15 +961,15 @@ fn pine(
                 if p.cones && r.chance(p.cone_density) {
                     let size = p.cone_size * r.range(0.8, 1.15);
                     let axis = (Vec3::Y + r.unit_vec3() * 0.3).normalize();
-                    out.part("cones", || bark_material(BarkStyle::Scaly, p.cone_color, 7))
-                        .ellipsoid(
-                            shoot[mid].pos - axis * size * 0.42,
-                            Vec3::new(size * 0.3, size * 0.5, size * 0.3),
-                            axis,
-                            detailed(4.0, detail, 3),
-                            detailed(6.0, detail, 4),
-                            Wind::new(shoot[mid].sway, 0.0, phase),
-                        );
+                    cone(
+                        out,
+                        p,
+                        shoot[mid].pos,
+                        axis,
+                        size,
+                        detail,
+                        Wind::new(shoot[mid].sway, 0.0, phase),
+                    );
                 }
             }
             // The limb's own end carries the largest tufts, and the joint before it one more.
@@ -1290,6 +1290,58 @@ fn tuft(
         });
     }
 }
+
+/// A cone of `size` hanging from the joint at `top`, along `axis`: a woody cone of
+/// scales whose top reaches into the branch, or a round berry sitting on the joint.
+fn cone(
+    out: &mut Builder,
+    p: &ConiferParams,
+    top: Vec3,
+    axis: Vec3,
+    size: f32,
+    detail: f32,
+    wind: Wind,
+) {
+    match p.cone_shape {
+        ConeShape::Cone => {
+            out.part("cones", || bark_material(BarkStyle::Scaly, p.cone_color, 7))
+                .ellipsoid(
+                    // The top of the cone reaches into the branch it hangs from.
+                    top - axis * size * 0.42,
+                    Vec3::new(size * 0.3, size * 0.5, size * 0.3),
+                    axis,
+                    detailed(4.0, detail, 3),
+                    detailed(6.0, detail, 4),
+                    wind,
+                );
+        }
+        ConeShape::Berry => {
+            out.part("cones", || MaterialSpec {
+                texture: TextureSpec::Fruit {
+                    color: p.cone_color,
+                    // A juniper berry's waxy bloom, pale blue over its dark skin.
+                    blush: mix3(p.cone_color, BERRY_BLOOM, 0.55),
+                },
+                roughness: 0.55,
+                thin: false,
+                glow: Glow::default(),
+                look: Look::default(),
+            })
+            .ellipsoid(
+                // The berry's top reaches over the joint it sits on.
+                top - Vec3::Y * size * 0.38,
+                Vec3::splat(size * 0.5),
+                Vec3::Y,
+                detailed(2.0, detail, 2),
+                detailed(5.0, detail, 4),
+                wind,
+            );
+        }
+    }
+}
+
+/// The bloom on a juniper berry.
+const BERRY_BLOOM: [f32; 3] = [0.62, 0.68, 0.8];
 
 #[cfg(test)]
 mod tests {
