@@ -165,13 +165,25 @@ alpha-tested needles drawn up close. `NANITE_PLAN.md` says how to close the gap.
 | Kind | Presets | Optional parts |
 |---|---|---|
 | grass | Meadow grass, Tall dry grass, Lawn tuft, Reeds, Wheat, Wild oats, Pampas grass, Flowering meadow, Clover lawn, Bluebell grass, Glow grass, Aurora grass | seed heads (six types), flowers (four types) |
-| flower | Daisy, Tulip, Poppy, Sunflower, Bluebell cluster, Neon orchid, Opal lily | stem and ground leaves |
-| bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle, Privet hedge, Hornbeam hedge | leaves, flowers (single or in umbels), berries, organs, clipped into a hedge |
-| tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm, Ash, Rowan, Black locust, Horse chestnut | leaves (simple or compound), flowers (single or in umbels), fruits, organs |
+| flower | Daisy, Tulip, Poppy, Sunflower, Bluebell cluster, Neon orchid, Opal lily, Stinging nettle | stem and ground leaves |
+| bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle, Privet hedge, Hornbeam hedge, Alder buckthorn, Guelder rose, Sea buckthorn, Periwinkle | leaves, flowers (single or in umbels), berries, organs, clipped into a hedge |
+| tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm, Ash, Rowan, Black locust, Horse chestnut, Aspen, White willow, Goat willow | leaves (simple or compound), flowers (single or in umbels), fruits, organs |
 | conifer | Spruce, Pine, Cypress, Crystal spruce, Scots pine, Norway spruce, Silver fir, European larch, Douglas fir, Common juniper | cones or juniper berries, lost branches, hanging shoots, dead stubs, single needles up close |
 | palm | Coconut palm, Date palm, Young palm, Sunset palm | coconuts or dates |
 | fern | Forest fern, Bracken, Ember fern, Flame fern | |
 | recipe | Glowcap mushrooms, Orb stalks, Pod plant, Tendril berry, Giant rose trunk, Flame bush, Feather plume, Tipped stalks | whatever its rules grow |
+
+The Willow preset is a weeping willow; the White willow is the tall, upright willow of
+riverbanks with silvery leaves, the Goat willow a small, low-branching tree. The
+Aspen's leaves tremble: `leaf_flutter` (on every tree and bush, 1 by default) scales
+how far leaves flutter in the wind, and the aspen's do two and a half times as much.
+Periwinkle is a low evergreen carpet of trailing stems, grown as a bush; the stinging
+nettle is a clump of upright stems leafy to the top, grown as a flower: `leaf_span`
+(on every flower, 0.55 by default) says how far up the stem its leaves reach. Its
+leaves are the `Nettle` shape (heart-shaped, coarsely toothed, with stinging hairs),
+green tassels of tiny flowers hang from its upper leaves (`tassels`) and stinging
+hairs stand out from its stems (`hairs`). The Guelder rose's flower heads have a rim
+of large white florets around small cream ones (`flower_rim`, on trees and bushes).
 
 ### Compound leaves
 
@@ -838,10 +850,10 @@ grown as in summer, and only then are colours changed and parts taken off.
   rust. The blossoms are over, of trees and herbs alike; nothing else is taken off.
 - **Winter** leaves a deciduous plant bare: leaves, blossoms and fruits go, the
   fruits not where `fruit_stays` (rowan, hawthorn, the roses, the berry bush,
-  spindle). Cones, seed heads and the organs of the fantasy trees (lanterns, pods,
+  spindle, guelder rose, sea buckthorn). Cones, seed heads and the organs of the fantasy trees (lanterns, pods,
   beads, moss) stay. Herbs, grass and ferns stand on dry
   in `winter`, their flowers gone. Evergreens (conifers, palms, box, holly, privet,
-  broom) do not change. `habit` says which a plant is; by default its kind decides,
+  broom, periwinkle) do not change. `habit` says which a plant is; by default its kind decides,
   and the European larch is deciduous.
 
 Every part that stays keeps its mesh, vertex for vertex. Cards keep their places and

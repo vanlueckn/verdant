@@ -43,6 +43,9 @@ pub enum LeafShape {
     /// Palmate: seven toothed leaflets spreading like fingers from the end of a long
     /// stalk, the middle one longest (horse chestnut).
     Palmate,
+    /// Heart-shaped at the foot, drawn out to a long point, coarsely saw-toothed, with
+    /// sunken veins and stinging hairs (nettle).
+    Nettle,
 }
 
 impl LeafShape {
@@ -65,7 +68,7 @@ impl LeafShape {
 
     /// Every leaf a broad-leaved plant can carry, for the panel's lists. Random recipes
     /// still pick from [`LeafShape::BROAD`] only, so they draw what they did.
-    pub const LEAVES: [LeafShape; 9] = [
+    pub const LEAVES: [LeafShape; 10] = [
         LeafShape::Ovate,
         LeafShape::Lanceolate,
         LeafShape::Round,
@@ -75,6 +78,7 @@ impl LeafShape {
         LeafShape::PinnateNarrow,
         LeafShape::PinnateRound,
         LeafShape::Palmate,
+        LeafShape::Nettle,
     ];
 
     pub fn label(self) -> &'static str {
@@ -94,6 +98,7 @@ impl LeafShape {
             LeafShape::PinnateNarrow => "Pinnate, narrow (rowan)",
             LeafShape::PinnateRound => "Pinnate, rounded (robinia)",
             LeafShape::Palmate => "Palmate (horse chestnut)",
+            LeafShape::Nettle => "Toothed, heart-shaped (nettle)",
         }
     }
 
@@ -115,6 +120,7 @@ impl LeafShape {
             LeafShape::PinnateNarrow => 0.5,
             LeafShape::PinnateRound => 0.46,
             LeafShape::Palmate => 1.0,
+            LeafShape::Nettle => 0.62,
         }
     }
 }
@@ -953,6 +959,35 @@ fn leaf_outline(shape: LeafShape, p: Vec2) -> (f32, f32) {
         LeafShape::PinnateNarrow => compound(q, aspect, &ROWAN),
         LeafShape::PinnateRound => compound(q, aspect, &ROBINIA),
         LeafShape::Palmate => palmate(q, aspect),
+        LeafShape::Nettle => {
+            // Widest a quarter of the way up, drawn out to a long point.
+            let body = (std::f32::consts::PI * s.powf(0.5))
+                .sin()
+                .max(0.0)
+                .powf(0.75);
+            // Coarse teeth leaning towards the tip, none at the foot or the point.
+            let toothed = smoothstep(0.04, 0.12, s) * (1.0 - smoothstep(0.86, 0.97, s));
+            let saw = (s * 11.0).fract();
+            let hw = 0.97 * body * (1.0 - 0.2 * saw * toothed);
+            // The heart: two rounded lobes either side of a notch where the stalk
+            // meets the blade.
+            let notch = 0.22 * (1.0 - s / 0.07).max(0.0);
+            let d = (hw - p.x.abs()).min(p.x.abs() - notch) * aspect * 0.5;
+            let d = if p.y < stalk { -1.0 } else { d };
+            // The stalk runs into the blade past the notch.
+            let stalk_line = segment(q, Vec2::ZERO, Vec2::new(0.0, stalk + 0.08)).0;
+            // Three veins from the foot and side veins off the middle one.
+            let fan = |slant: f32| {
+                let dir = Vec2::new(slant, 1.0).normalize();
+                let along = q.dot(dir).clamp(0.0, 0.55);
+                (q - dir * along).length()
+            };
+            let main = fan(0.32).min(fan(-0.32));
+            (
+                d.max(0.012 - stalk_line),
+                side_veins(7.0, 0.45).min(q.x.abs()).min(main),
+            )
+        }
     }
 }
 
@@ -1436,6 +1471,13 @@ fn leaf(
         accent,
         (edge * 0.55 + (mottle - 0.5) * 0.5).clamp(0.0, 1.0) * 0.6,
     );
+    // Stinging hairs: short pale bristles scattered over the blade, thicker on the
+    // veins.
+    let mut hairs = 0.0;
+    if shape == LeafShape::Nettle {
+        hairs = stinging_hairs(uv) * alpha;
+        c = mix3(c, [0.85, 0.9, 0.78], hairs * 0.75);
+    }
     // Veins are paler than the blade.
     c = mix3(
         c,
@@ -1447,11 +1489,39 @@ fn leaf(
     if alpha < 0.02 {
         c = color;
     }
+    let mut height = vein_line * 0.6 + mottle * 0.25 + (1.0 - edge) * 0.3;
+    if shape == LeafShape::Nettle {
+        height += hairs * 0.4;
+    }
     Texel {
         color: c,
         alpha,
-        height: vein_line * 0.6 + mottle * 0.25 + (1.0 - edge) * 0.3,
+        height,
     }
+}
+
+/// Short bristles, each a small streak pointing to the leaf's tip, about one in three
+/// of 48 × 48 cells; tiles.
+fn stinging_hairs(uv: Vec2) -> f32 {
+    let cells = 48;
+    let p = uv * cells as f32;
+    let cell = p.floor();
+    let mut best = 0.0f32;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let c = cell + Vec2::new(dx as f32, dy as f32);
+            let h = |k: u32| noise(c, (cells, cells), 211 + k);
+            if h(0) < 0.66 {
+                continue;
+            }
+            let foot = c + Vec2::new(h(1), h(2));
+            // Towards the tip, which is at v = 0.
+            let tip = foot + Vec2::new(0.4 * (h(3) - 0.5), -0.9);
+            let (d, _) = segment(p, foot, tip);
+            best = best.max(1.0 - smoothstep(0.05, 0.16, d));
+        }
+    }
+    best
 }
 
 /// How many needles of different shades sit side by side in a single-needle texture:

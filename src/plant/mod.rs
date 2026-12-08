@@ -119,6 +119,7 @@ impl PlantKind {
                 "Bluebell cluster",
                 "Neon orchid",
                 "Opal lily",
+                "Stinging nettle",
             ],
             PlantKind::Bush => &[
                 "Round shrub",
@@ -144,6 +145,10 @@ impl PlantKind {
                 "Spindle",
                 "Privet hedge",
                 "Hornbeam hedge",
+                "Alder buckthorn",
+                "Guelder rose",
+                "Sea buckthorn",
+                "Periwinkle",
             ],
             PlantKind::Tree => &[
                 "Oak",
@@ -167,6 +172,9 @@ impl PlantKind {
                 "Rowan",
                 "Black locust",
                 "Horse chestnut",
+                "Aspen",
+                "White willow",
+                "Goat willow",
             ],
             PlantKind::Conifer => &[
                 "Spruce",
@@ -863,6 +871,10 @@ pub struct FlowerParams {
     pub stem_color: Rgb,
     /// Leaves along each stem.
     pub leaves: u32,
+    /// How far up the stem its leaves reach, as a share of its length above the
+    /// lowest leaf: 0.55 leaves the top third bare for the flowers, a nettle's go on
+    /// nearly to the top.
+    pub leaf_span: f32,
     /// Leaves in the rosette at the ground.
     pub basal_leaves: u32,
     pub leaf_size: f32,
@@ -886,6 +898,12 @@ pub struct FlowerParams {
     pub centre_color: Rgb,
     /// How far the heads nod over, radians.
     pub nod: f32,
+    /// Hanging strands of tiny flowers from the stem's upper leaves, this long, metres
+    /// (a nettle's). 0: none.
+    pub tassels: f32,
+    pub tassel_color: Rgb,
+    /// Stinging hairs around the stem at each of its joints. 0: a bare stem.
+    pub hairs: u32,
     /// Light the plant gives off; off unless set.
     #[serde(default)]
     pub glow: PlantGlow,
@@ -912,6 +930,7 @@ impl Default for FlowerParams {
             spread: 0.08,
             stem_color: [0.22, 0.42, 0.12],
             leaves: 3,
+            leaf_span: 0.55,
             basal_leaves: 7,
             leaf_size: 0.09,
             leaf_shape: LeafShape::Lanceolate,
@@ -929,6 +948,9 @@ impl Default for FlowerParams {
             centre_size: 0.016,
             centre_color: [0.95, 0.72, 0.08],
             nod: 0.25,
+            tassels: 0.0,
+            tassel_color: [0.5, 0.56, 0.28],
+            hairs: 0,
         }
     }
 }
@@ -1124,6 +1146,41 @@ impl FlowerParams {
                 },
                 ..Self::default()
             },
+            // Stinging nettle: a clump of tall, upright stems with coarsely toothed,
+            // heart-shaped leaves up to the top, green tassels of tiny flowers hanging
+            // from the upper leaves, stinging hairs on stems and leaves.
+            7 => Self {
+                stems: 9,
+                height: 0.8,
+                height_variation: 0.25,
+                stem_radius: 0.004,
+                stem_curve: 0.15,
+                spread: 0.16,
+                stem_color: [0.24, 0.34, 0.14],
+                leaves: 16,
+                leaf_span: 0.82,
+                basal_leaves: 0,
+                leaf_size: 0.1,
+                leaf_shape: LeafShape::Nettle,
+                leaf_color: [0.15, 0.34, 0.09],
+                heads: 1,
+                petals: 5,
+                petal_layers: 1,
+                petal_length: 0.008,
+                petal_width: 0.003,
+                cup: 0.6,
+                curl: 0.0,
+                pointed: 0.6,
+                petal_color: [0.36, 0.44, 0.2],
+                petal_inner: [0.44, 0.5, 0.24],
+                centre_size: 0.002,
+                centre_color: [0.5, 0.52, 0.3],
+                nod: 0.2,
+                tassels: 0.07,
+                tassel_color: [0.58, 0.62, 0.34],
+                hairs: 5,
+                ..Self::default()
+            },
             _ => Self::default(),
         }
     }
@@ -1245,6 +1302,9 @@ pub struct WoodyParams {
     pub leaf_accent: Rgb,
     /// How much leaves hang, radians.
     pub leaf_droop: f32,
+    /// How hard the leaves tremble in the wind, against most leaves: an aspen's, on
+    /// long flattened stalks, shiver in the faintest breeze.
+    pub leaf_flutter: f32,
 
     pub flowers: bool,
     /// Chance of a blossom at each leaf.
@@ -1255,6 +1315,10 @@ pub struct WoodyParams {
     /// small florets on stalks (an umbel, as on elder). `flower_size` is then the width
     /// of the whole head.
     pub flower_head: u32,
+    /// A head with a rim (a guelder rose's): its outer ring of florets is sterile,
+    /// larger by this share and in the petal colour, the florets inside small and in
+    /// the centre colour. 0: every floret alike.
+    pub flower_rim: f32,
     pub flower_color: Rgb,
     pub flower_centre: Rgb,
 
@@ -1334,11 +1398,13 @@ impl Default for WoodyParams {
             leaf_color: [0.15, 0.36, 0.08],
             leaf_accent: [0.3, 0.46, 0.1],
             leaf_droop: 0.3,
+            leaf_flutter: 1.0,
             flowers: false,
             flower_density: 0.3,
             flower_size: 0.12,
             flower_petals: 5,
             flower_head: 1,
+            flower_rim: 0.0,
             flower_color: [0.98, 0.9, 0.92],
             flower_centre: [0.95, 0.8, 0.2],
             fruits: false,
@@ -2152,6 +2218,105 @@ impl WoodyParams {
                 flower_centre: [0.92, 0.55, 0.3],
                 ..Self::default()
             },
+            // Aspen: a slender tree on smooth, pale grey-green bark, its round leaves on
+            // long flattened stalks that tremble in the faintest breeze.
+            21 => Self {
+                wood: Wood {
+                    density: 450.0,
+                    flexibility: 1.3,
+                    strength: 35.0,
+                    bark_base: 0.012,
+                    bark_top: 0.001,
+                    bark_falloff: 3.0,
+                    ..Wood::default()
+                },
+                height: 12.0,
+                trunk_radius: 0.2,
+                levels: 3,
+                branches: 12,
+                branch_start: 0.4,
+                branch_angle: 42.0,
+                branch_length: 0.5,
+                gnarl: 0.4,
+                upward: 0.35,
+                crown_taper: 0.3,
+                bark: BarkStyle::Smooth,
+                bark_color: [0.6, 0.62, 0.54],
+                leaf_shape: LeafShape::Round,
+                leaf_size: 0.3,
+                leaf_density: 10.0,
+                leaf_color: [0.2, 0.42, 0.12],
+                leaf_accent: [0.4, 0.52, 0.2],
+                leaf_droop: 0.65,
+                leaf_flutter: 2.5,
+                ..Self::default()
+            },
+            // White willow: a big, broad tree by the water on a stout, furrowed trunk,
+            // its limbs rising steeply, its narrow leaves silvery grey-green.
+            22 => Self {
+                wood: Wood {
+                    density: 550.0,
+                    flexibility: 1.6,
+                    strength: 35.0,
+                    bark_base: 0.035,
+                    bark_top: 0.001,
+                    bark_falloff: 2.0,
+                    ..Wood::default()
+                },
+                height: 12.0,
+                trunk_radius: 0.36,
+                levels: 3,
+                branches: 11,
+                branch_start: 0.2,
+                branch_angle: 48.0,
+                branch_length: 0.78,
+                gnarl: 0.5,
+                upward: 0.25,
+                crown_taper: 0.05,
+                bark: BarkStyle::Furrowed,
+                bark_color: [0.42, 0.39, 0.34],
+                leaf_shape: LeafShape::Lanceolate,
+                leaf_spray: 5,
+                leaf_size: 0.5,
+                leaf_density: 14.0,
+                leaf_color: [0.34, 0.44, 0.3],
+                leaf_accent: [0.58, 0.64, 0.54],
+                leaf_droop: 0.8,
+                ..Self::default()
+            },
+            // Goat willow: a small, crooked tree branching low into a broad, round
+            // crown, its oval leaves grey-green.
+            23 => Self {
+                wood: Wood {
+                    density: 550.0,
+                    flexibility: 1.4,
+                    strength: 35.0,
+                    bark_base: 0.02,
+                    bark_top: 0.001,
+                    bark_falloff: 2.0,
+                    ..Wood::default()
+                },
+                height: 7.0,
+                trunk_radius: 0.18,
+                levels: 3,
+                branches: 10,
+                branch_start: 0.18,
+                branch_angle: 48.0,
+                branch_length: 0.72,
+                gnarl: 0.7,
+                upward: 0.4,
+                crown_taper: 0.0,
+                bark: BarkStyle::Furrowed,
+                bark_color: [0.45, 0.43, 0.38],
+                leaf_shape: LeafShape::Ovate,
+                leaf_size: 0.42,
+                leaf_density: 15.0,
+                leaf_color: [0.2, 0.37, 0.12],
+                leaf_accent: [0.44, 0.5, 0.36],
+                leaf_droop: 0.35,
+                leaf_spray: 3,
+                ..Self::default()
+            },
             _ => Self::default(),
         }
     }
@@ -2748,6 +2913,144 @@ impl WoodyParams {
                     flexibility: 0.35,
                     ..base.wood
                 },
+                ..base
+            },
+            // Alder buckthorn: a loose, thornless shrub of a few upright stems with
+            // glossy oval leaves and berries ripening from red to black.
+            23 => Self {
+                wood: Wood {
+                    flexibility: 1.1,
+                    ..base.wood
+                },
+                height: 3.5,
+                trunk_radius: 0.04,
+                stems: 5,
+                stem_spread: 22.0,
+                branches: 6,
+                branch_angle: 45.0,
+                gnarl: 0.5,
+                upward: 0.45,
+                bark: BarkStyle::Smooth,
+                bark_color: [0.3, 0.26, 0.22],
+                leaf_shape: LeafShape::Ovate,
+                leaf_size: 0.28,
+                leaf_density: 11.0,
+                leaf_color: [0.12, 0.32, 0.08],
+                leaf_accent: [0.24, 0.4, 0.12],
+                fruits: true,
+                fruit_density: 0.35,
+                fruit_size: 0.01,
+                fruit_cluster: 3,
+                fruit_hang: 0.02,
+                fruit_color: [0.1, 0.05, 0.07],
+                fruit_blush: [0.62, 0.08, 0.08],
+                ..base
+            },
+            // Guelder rose: a shrub of leaves in pairs, three-lobed like a maple's, flat
+            // white flower heads and clusters of glassy red berries.
+            24 => Self {
+                arrangement: Phyllotaxis::Opposite,
+                height: 3.0,
+                trunk_radius: 0.04,
+                stems: 7,
+                stem_spread: 28.0,
+                branches: 5,
+                upward: 0.4,
+                gnarl: 0.5,
+                bark_color: [0.4, 0.36, 0.3],
+                leaf_shape: LeafShape::Maple,
+                leaf_spray: 4,
+                leaf_size: 0.26,
+                leaf_density: 11.0,
+                leaf_color: [0.14, 0.34, 0.08],
+                leaf_accent: [0.26, 0.42, 0.12],
+                flowers: true,
+                flower_density: 0.3,
+                flower_size: 0.14,
+                flower_petals: 5,
+                flower_head: 24,
+                flower_color: [0.97, 0.97, 0.92],
+                flower_centre: [0.9, 0.88, 0.64],
+                fruits: true,
+                fruit_density: 0.3,
+                fruit_size: 0.011,
+                fruit_cluster: 10,
+                fruit_hang: 0.03,
+                fruit_color: [0.86, 0.06, 0.05],
+                fruit_blush: [0.96, 0.32, 0.22],
+                flower_rim: 0.7,
+                ..base
+            },
+            // Sea buckthorn: a spiny, crooked thicket with narrow silvery leaves and
+            // orange berries crowded along the twigs.
+            25 => Self {
+                height: 2.6,
+                trunk_radius: 0.035,
+                stems: 9,
+                stem_spread: 30.0,
+                branches: 6,
+                branch_angle: 50.0,
+                gnarl: 0.85,
+                upward: 0.35,
+                bark: BarkStyle::Scaly,
+                bark_color: [0.3, 0.26, 0.22],
+                leaf_shape: LeafShape::Lanceolate,
+                leaf_spray: 7,
+                leaf_size: 0.14,
+                leaf_density: 16.0,
+                leaf_color: [0.42, 0.5, 0.4],
+                leaf_accent: [0.62, 0.66, 0.58],
+                fruits: true,
+                fruit_density: 0.6,
+                fruit_size: 0.01,
+                fruit_cluster: 10,
+                fruit_hang: 0.005,
+                fruit_color: [0.95, 0.5, 0.05],
+                fruit_blush: [0.98, 0.66, 0.12],
+                organs: Organs {
+                    thorns: Thorns {
+                        density: 7.0,
+                        length: 0.025,
+                        width: 0.004,
+                        levels: 2,
+                        color: [0.32, 0.26, 0.2],
+                    },
+                    ..Organs::default()
+                },
+                ..base
+            },
+            // Periwinkle: an evergreen carpet of thin trailing stems, small glossy
+            // leaves in pairs and blue-violet flowers.
+            26 => Self {
+                arrangement: Phyllotaxis::Opposite,
+                wood: Wood {
+                    bark_base: 0.0005,
+                    bark_top: 0.0002,
+                    ..base.wood
+                },
+                height: 0.2,
+                trunk_radius: 0.004,
+                stems: 20,
+                stem_spread: 85.0,
+                branches: 6,
+                branch_angle: 65.0,
+                branch_length: 0.9,
+                gnarl: 0.5,
+                upward: -1.3,
+                bark: BarkStyle::Striped,
+                bark_color: [0.16, 0.3, 0.12],
+                leaf_shape: LeafShape::Ovate,
+                leaf_spray: 4,
+                leaf_size: 0.045,
+                leaf_density: 24.0,
+                leaf_color: [0.06, 0.24, 0.06],
+                leaf_accent: [0.14, 0.32, 0.1],
+                flowers: true,
+                flower_density: 0.25,
+                flower_size: 0.035,
+                flower_petals: 5,
+                flower_color: [0.42, 0.42, 0.86],
+                flower_centre: [0.86, 0.86, 0.96],
                 ..base
             },
             _ => base,
@@ -3955,7 +4258,7 @@ impl GlowGroup {
             "bark" | "dead wood" | "stems" | "thorns" | "beards" | "twigs" => Some(GlowGroup::Wood),
             "leaves" | "yellowing leaves" | "dead leaves" | "blades" | "fronds" | "needles"
             | "dead needles" | "hairs" | "moss" => Some(GlowGroup::Leaves),
-            "flowers" | "umbels" | "petals" | "centres" => Some(GlowGroup::Flowers),
+            "flowers" | "umbels" | "petals" | "centres" | "tassels" => Some(GlowGroup::Flowers),
             "fruits" | "seeds" | "cones" | "awns" | "pods" | "beads" => Some(GlowGroup::Fruits),
             _ => None,
         }

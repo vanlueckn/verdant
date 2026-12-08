@@ -455,7 +455,7 @@ fn skin(color: Rgb, blush: Rgb, roughness: f32) -> MaterialSpec {
     }
 }
 
-fn sliver(base: Rgb, tip: Rgb) -> MaterialSpec {
+pub(crate) fn sliver(base: Rgb, tip: Rgb) -> MaterialSpec {
     MaterialSpec {
         texture: TextureSpec::Blade {
             base,
@@ -470,7 +470,7 @@ fn sliver(base: Rgb, tip: Rgb) -> MaterialSpec {
 }
 
 /// A sliver narrows to a point.
-fn pointed(t: f32) -> f32 {
+pub(crate) fn pointed(t: f32) -> f32 {
     1.0 - 0.9 * t
 }
 

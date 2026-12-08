@@ -2098,6 +2098,7 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.u("leaves per stem", &mut p.leaves, 0..=16);
         e.u("leaves at the ground", &mut p.basal_leaves, 0..=24);
         e.f("leaf size (m)", &mut p.leaf_size, 0.02..=0.5);
+        e.f("leaves reach up", &mut p.leaf_span, 0.2..=0.85);
         e.pick(
             "leaf shape",
             &mut p.leaf_shape,
@@ -2112,7 +2113,7 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.u("petal layers", &mut p.petal_layers, 1..=4);
         e.f("petal length (m)", &mut p.petal_length, 0.005..=0.2);
         e.f("petal width (m)", &mut p.petal_width, 0.003..=0.12);
-        e.f("cup", &mut p.cup, -0.5..=1.0);
+        e.f("cup", &mut p.cup, -1.0..=1.0);
         e.f("curl", &mut p.curl, -1.5..=1.5);
         e.f("pointed", &mut p.pointed, 0.0..=1.0);
         e.color("petal", &mut p.petal_color);
@@ -2120,6 +2121,11 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.f("centre size (m)", &mut p.centre_size, 0.002..=0.15);
         e.color("centre", &mut p.centre_color);
         e.f("nod", &mut p.nod, 0.0..=2.2);
+    });
+    e.section("Tassels and hairs", |e| {
+        e.f("tassel length (m)", &mut p.tassels, 0.0..=0.2);
+        e.color("tassel", &mut p.tassel_color);
+        e.u("stinging hairs per joint", &mut p.hairs, 0..=12);
     });
 }
 
@@ -2186,11 +2192,11 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.f(
             "height (m)",
             &mut p.height,
-            0.3..=if bush { 4.0 } else { 20.0 },
+            0.1..=if bush { 4.0 } else { 20.0 },
         );
-        e.f("trunk radius (m)", &mut p.trunk_radius, 0.005..=0.8);
-        e.u("stems", &mut p.stems, 1..=14);
-        e.f("stem spread (°)", &mut p.stem_spread, 0.0..=70.0);
+        e.f("trunk radius (m)", &mut p.trunk_radius, 0.003..=0.8);
+        e.u("stems", &mut p.stems, 1..=20);
+        e.f("stem spread (°)", &mut p.stem_spread, 0.0..=85.0);
         e.u("branching levels", &mut p.levels, 1..=4);
         e.u("branches", &mut p.branches, 2..=14);
         e.f("bare trunk", &mut p.branch_start, 0.02..=0.8);
@@ -2244,6 +2250,7 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.f("card size (m)", &mut p.leaf_size, 0.04..=1.2);
         e.f("density (per m)", &mut p.leaf_density, 1.0..=24.0);
         e.f("droop", &mut p.leaf_droop, 0.0..=2.0);
+        e.f("flutter", &mut p.leaf_flutter, 0.0..=4.0);
         e.color("leaf", &mut p.leaf_color);
         e.color("leaf edge", &mut p.leaf_accent);
         e.f("withered leaves", &mut p.withered, 0.0..=1.0);
@@ -2254,6 +2261,7 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.f("size (m)", &mut p.flower_size, 0.01..=0.4);
         e.u("petals", &mut p.flower_petals, 3..=12);
         e.u("blossoms per head", &mut p.flower_head, 1..=40);
+        e.f("rim of large florets", &mut p.flower_rim, 0.0..=1.5);
         e.color("petal", &mut p.flower_color);
         e.color("centre", &mut p.flower_centre);
     });

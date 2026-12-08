@@ -1161,6 +1161,69 @@ hashes hold).
   `a_young_hedge_is_lower_and_narrower`, `files_from_before_hedges_grow_what_they_did`,
   the unit tests in `hedge.rs`, and every test that walks the presets.
 
+## Aspen to nettle
+
+Nine more native species (eight new presets), appended so every old preset keeps its number: trees Aspen,
+White willow, Goat willow; bushes Alder buckthorn, Guelder rose, Sea buckthorn,
+Periwinkle; the flower Stinging nettle. Bracken was already a fern preset. The
+`Willow` preset is a weeping willow and stays as it is.
+
+- **`WoodyParams::leaf_flutter`** (default 1) multiplies the woody grower's
+  `WindResponse::flutter` and nothing else: no mesh, no random number. `x * 1.0`
+  keeps every old plant bit for bit. The aspen's is 2.5. Its trembling was not
+  looked at in motion (screenshots are one moment); the float tests ran with it.
+- **`FlowerParams::leaf_span`** (default 0.55) is the number that was written into
+  `flower.rs`: stem leaves sit from 0.12 up to 0.12 + span of the stem. The same
+  constant read from a field gives the same bits; the stored hashes of every old
+  flower held. With 0.55 the nettle's top third was a bare pole; it uses 0.82.
+- **Periwinkle is a bush** (an evergreen subshrub: 0.2 m, 20 stems spread 85°,
+  limbs at 65° and `upward` -1.3, so the stems lie out flat as a mat), the nettle a
+  flower (its flower heads are fine petals hanging, `cup` -1). For them the panel's
+  bush sliders were widened (height from 0.1, trunk radius from 0.003, up to 20
+  stems, stem spread to 85°) and the flower's cup to -1; widening a slider changes
+  no preset.
+- **Small bushes and lower levels.** A bush's leaves grow up to threefold at a
+  lower level, with no cap. Periwinkle at 0.15 m with 0.06 m cards reached 0.37 m
+  at level 5 (`levels_of_detail_are_the_same_plant_with_less` allows 1.25 × the
+  height + 5 cm); at 0.2 m with 0.045 m cards it passes. The alder buckthorn's
+  voxels were drawn out by p95 0.106 on seed 28 with the bushes' flexibility 1.5
+  (berries weigh on its twigs); at 1.1 all 40 seeds pass.
+- **The sea buckthorn's berries** at 0.012 m in clusters of 12 made its level 2 bark
+  (seed 5, six levels) lose 1.008e-4 of its area when optimized again, over the
+  1e-4 that `every_level_is_optimized_for_the_graphics_card` allows: a seam welded
+  a second time. At 0.01 m in clusters of 10 it passes; the test was left as it is.
+- **What the first versions looked like**, seen in close-ups, autumn, winter and
+  level 3: the white willow was a narrow sapling of fishbone sprays (now 11 limbs
+  from 0.2 of the trunk at 48°, `upward` 0.25, denser and darker silver leaves);
+  the goat willow was sparse; the periwinkle a spider of upright whips.
+- Checked over seeds 1-40 at six levels and six ages (floating, levels, cards,
+  voxels, wind stretch, seasons, ages), and the default suite.
+- **`LeafShape::Nettle`**: heart-shaped foot (a notch either side of the stalk,
+  which runs into the blade past it), a long point, coarse teeth, three veins from
+  the foot, and stinging hairs drawn into the texture (`stinging_hairs`, pale
+  streaks pointing to the tip). Only the panel's list (`LEAVES`) has it, so random
+  recipes draw what they did. `leaf()` adds the hairs to the colour and height only
+  for this shape: an old leaf's texel is computed exactly as before.
+- **Flower tassels and stinging hairs** (`FlowerParams::tassels`, `tassel_color`,
+  `hairs`, all off by default). A tassel is a knotted tube from the stem's axis at
+  the joint of an upper leaf (`t` ≥ 0.3), two to a leaf, out and then down, with the
+  joint's sway and phase; the part `tassels` is in the flower group, so autumn takes
+  it off like blossoms (the seasons test's blossom lists name it). Hairs are slivers
+  (the part `hairs`, `organs::sliver`) from the stem's axis at every joint, as the
+  woody fringe's bristles are. Both draw their numbers from the stem's generator
+  after everything else of the stem, so a flower without them draws what it did.
+- **A rim on a flower head** (`WoodyParams::flower_rim`, 0 by default: `umbel`
+  returns through the old loop). Above 0 the florets beyond `RIM` (0.8 of the head's
+  radius) are larger by that share, face up and out, and stay in `umbels` in the
+  petal colour; the ones inside are smaller and go to the part `centres` (unused by
+  woody plants until then, already in the flower group and the season lists), in the
+  centre colour. No random number is drawn. The guelder rose uses 0.7.
+- The periwinkle keeps the plain `Ovate` card: its leaves are smooth-edged in
+  nature too.
+- Seen and left: the goat willow carries no catkins (summer); the sea buckthorn's
+  leaves in sprays of seven read a little like a pinnate leaf; stinging hairs on
+  the stem are 2 to 4 mm and show only up close.
+
 ## Remains
 
 `plant/remains.rs`. Off by default (`Remains::Standing`); a standing plant ignores
