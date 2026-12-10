@@ -1332,8 +1332,8 @@ fn cone(
                 top - Vec3::Y * size * 0.38,
                 Vec3::splat(size * 0.5),
                 Vec3::Y,
-                detailed(2.0, detail, 2),
-                detailed(5.0, detail, 4),
+                detailed(3.0, detail, 2),
+                detailed(6.0, detail, 4),
                 wind,
             );
         }
