@@ -165,13 +165,77 @@ alpha-tested needles drawn up close. `NANITE_PLAN.md` says how to close the gap.
 | Kind | Presets | Optional parts |
 |---|---|---|
 | grass | Meadow grass, Tall dry grass, Lawn tuft, Reeds, Wheat, Wild oats, Pampas grass, Flowering meadow, Clover lawn, Bluebell grass, Glow grass, Aurora grass | seed heads (six types), flowers (four types) |
-| flower | Daisy, Tulip, Poppy, Sunflower, Bluebell cluster, Neon orchid, Opal lily | stem and ground leaves |
-| bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle | leaves, flowers (single or in umbels), berries, organs |
-| tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm | leaves, flowers (single or in umbels), fruits, organs |
+| flower | Daisy, Tulip, Poppy, Sunflower, Bluebell cluster, Neon orchid, Opal lily, Stinging nettle | stem and ground leaves |
+| bush | Round shrub, Berry bush, Flowering bush, Rose bush, Bare thicket, Lantern-berry bush, Scarab bush, Hazel, Elder, Hawthorn, Blackthorn, Dog rose, Privet, Red dogwood, Box, Holly, Redcurrant, Bramble, Broom, Bilberry, Spindle, Privet hedge, Hornbeam hedge, Alder buckthorn, Guelder rose, Sea buckthorn, Periwinkle | leaves, flowers (single or in umbels), berries, organs, clipped into a hedge |
+| tree | Oak, Birch, Apple tree, Cherry blossom, Maple (autumn), Willow, Moon willow, Glassleaf tree, Lantern tree, Finger tree, Thorn-moss tree, Beech, Hornbeam, Linden, Alder, Lombardy poplar, Elm, Ash, Rowan, Black locust, Horse chestnut, Aspen, White willow, Goat willow | leaves (simple or compound), flowers (single or in umbels), fruits, organs |
 | conifer | Spruce, Pine, Cypress, Crystal spruce, Scots pine, Norway spruce, Silver fir, European larch, Douglas fir, Common juniper | cones or juniper berries, lost branches, hanging shoots, dead stubs, single needles up close |
 | palm | Coconut palm, Date palm, Young palm, Sunset palm | coconuts or dates |
 | fern | Forest fern, Bracken, Ember fern, Flame fern | |
 | recipe | Glowcap mushrooms, Orb stalks, Pod plant, Tendril berry, Giant rose trunk, Flame bush, Feather plume, Tipped stalks | whatever its rules grow |
+
+The Willow preset is a weeping willow; the White willow is the tall, upright willow of
+riverbanks with silvery leaves, the Goat willow a small, low-branching tree. The
+Aspen's leaves tremble: `leaf_flutter` (on every tree and bush, 1 by default) scales
+how far leaves flutter in the wind, and the aspen's do two and a half times as much.
+Periwinkle is a low evergreen carpet of trailing stems, grown as a bush; the stinging
+nettle is a clump of upright stems leafy to the top, grown as a flower: `leaf_span`
+(on every flower, 0.55 by default) says how far up the stem its leaves reach. Its
+leaves are the `Nettle` shape (heart-shaped, coarsely toothed, with stinging hairs),
+green tassels of tiny flowers hang from its upper leaves (`tassels`) and stinging
+hairs stand out from its stems (`hairs`). The Guelder rose's flower heads have a rim
+of large white florets around small cream ones (`flower_rim`, on trees and bushes).
+
+### Compound leaves
+
+Besides the simple leaves (ovate, lanceolate, round, oak, maple), a tree, bush, flower
+or recipe can carry leaves made of leaflets. Each is one leaf card with the whole leaf
+drawn on it:
+
+| Leaf shape | What it draws | Preset |
+|---|---|---|
+| `Pinnate` | four pairs of pointed, finely toothed leaflets and one at the end | Ash |
+| `PinnateNarrow` | six pairs of narrow leaflets, toothed towards their ends, and one | Rowan |
+| `PinnateRound` | five pairs of oval, smooth-edged leaflets and one | Black locust |
+| `Palmate` | seven toothed leaflets spreading from the end of a long stalk | Horse chestnut |
+
+Where two leaflets overlap, only the veins of the one in front show. With several
+leaves to a card (`leaf_spray`), the card is a twig end with that many compound leaves
+on it; the four presets use three, as a twig here stands for a small branch with its
+side shoots. Random recipes still pick only simple leaves, so they grow what they did.
+
+![Close-ups of the Ash, Rowan, Black locust and Horse chestnut presets](docs/compound-leaves.png)
+
+### Clipped hedges
+
+A tree or bush can be clipped into a hedge (`clip` in a parameter file, the Clipping
+section of the panel; off unless set). `Hedge` cuts it to one long body along x:
+`length`, `width` at the foot, `batter` (how much narrower the top is, 0 to 0.8: a
+hedge cut wider at the foot keeps its lower sides in leaf) and `round` (how far the
+edges are rounded off, 0 sharp to 1 a half-round top). The body is as tall as the
+plant's `height`.
+
+![Privet hedge and Hornbeam hedge](docs/hedges.png)
+
+The stems are planted in a row along the hedge and grow on past its top. Every branch
+that would leave the body is cut where it reaches it, a third of a leaf card inside
+the surface, and whatever grows from it is as long as it would have been, so it
+reaches the surface and is cut there too. A cut shoot keeps all the leaves its full
+length would have carried, crowded onto what is left of it: the buds below every cut
+break, and a clipped hedge is a dense skin of short leafy shoots over bare wood,
+which the competition for light thins further inside. The leaves on the skin lie along
+it and face out of it, and are shaded as one surface on each side, the top and the
+ends. Nothing of this draws a random number, and a plant that is not clipped grows
+exactly what it did.
+
+| Preset | Body | Notes |
+|---|---|---|
+| Privet hedge | 4 × 0.8 m, 1.6 m tall, slight batter, rounded edges | evergreen, about 77 000 triangles at full detail |
+| Hornbeam hedge | 5 × 1.0 m, 2.2 m tall, steep batter, nearly flat top | yellow in autumn, bare in winter |
+
+A clipped hedge's wood is stiffer than the shrub's (its shoots are short and hold one
+another), so it hardly moves in the wind. A young hedge (`--age`) is cut lower and
+narrower around the same row of plants; an old one a little wider. Cards and voxels
+work on hedges as on any bush.
 
 ### Pines and ragged spruces
 
@@ -457,6 +521,51 @@ at a distance. With `--cards` as well, the level before the last keeps its cards
 
 ```bash
 cargo run --release -- export --kind tree --preset oak --voxels
+```
+
+#### An octahedral impostor after the last level
+
+`--impostor` adds one more level after the last: a single quad that a renderer turns
+to the eye, showing the plant as it was pictured from the nearest directions. The
+pictures sit in an atlas of `--impostor-frames` × `--impostor-frames` (12 by default,
+144 views about 16° apart), each `--impostor-size` pixels wide (128), laid out by a
+hemi-octahedral map of the upper half of the sky: the middle of the atlas looks
+straight down, its border along the horizon. A renderer blends the three pictures
+nearest to the way it sees the plant, so from a train window a far crown stays
+round and keeps its light side to the sun, and from a bridge it is a crown seen from
+above, not two crossed cards.
+
+- Each picture is an orthographic view of the sphere around the full plant (grown so
+  the plant keeps a sixteenth of the picture clear of its edges, where the atlas's
+  smaller mip levels would mix in the next picture), square on to its direction; up is the plant's up, and −z when looking straight down.
+  Direction `d` (towards the eye) of picture `(i, j)`: `o = (2i/(n−1) − 1, 2j/(n−1) − 1)`,
+  `p = ((o.x + o.y)/2, (o.x − o.y)/2)`, `d = normalize(p.x, 1 − |p.x| − |p.y|, p.y)`.
+- The colour map is sRGB with the share of each pixel the plant covers in alpha (3×3
+  samples a pixel). The normal map holds the normal in the plant's own frame (not a
+  tangent-space map), `rgb · 2 − 1`, and in alpha the share of the sky's light that
+  reaches the place past the crown (the same canopy as `--crown-shade`). A leaf seen
+  from behind gives its normal turned to the eye. Around the plant every picture is
+  filled out with the colours at its edge, so filtering doesn't darken the outline.
+- In the file it is a part with the material `octahedral_impostor` (alpha mask,
+  double-sided) whose `extras.verdant.octahedral_impostor` gives `layout`
+  (`"hemi-octahedral"`), `frames`, `frame_size`, `center` and `radius` of the
+  pictured sphere. The quad is a square through `center`, facing +z, as wide as the
+  sphere; its node ends in `_LOD<n>` like the others. A viewer that knows nothing of
+  impostors draws a flat square with the atlas on it.
+- With `--seasons` each season gets its own atlas, all framing the summer plant, so
+  the quad stays one mesh in the shared buffer. The sky light is each season's own: a
+  bare winter tree is lit inside, as its near levels are.
+- In `MSFT_lod` the impostor runs on to where the plant was culled before, and the
+  last level hands over to it at the geometric mean of its own band's ends (the
+  export's summary and `extras.verdant.lods` say the same).
+- Baking runs on the CPU, the pictures shared out over the processor's threads: the
+  Beech preset's export with its three seasons and the impostor takes 0.9 s.
+- The Verdant viewer does not draw it. The Connected Rails train simulator does
+  (`crates/world-render/src/octahedral.wesl` there), and its vegetation mod builds
+  plants with it (`tools/vegetation/import_verdant.py`).
+
+```bash
+cargo run --release -- export --kind tree --preset beech --impostor
 ```
 
 ### Parameter files
@@ -769,6 +878,48 @@ old apple is low and broad, and a cypress keeps its branches to the ground.
 An oak and a Scots pine at ages 0, 0.35, 0.7 (the preset), 0.85 and 1, each picture
 framed to the plant. The oak is 1.0, 4.6, 9.5, 12.5 and 14.2 m tall, the pine 1.9,
 9.9, 17.4, 20.9 and 23.2 m.
+
+### Seasons
+
+`--season summer|autumn|winter` (and `season` in the MCP tools, `seasons` in a
+parameter file, the Season section of the panel) shows a plant at a time of year.
+Summer is the plant as it grows. A season never changes how the plant grows: it is
+grown as in summer, and only then are colours changed and parts taken off.
+
+![An oak and a red dogwood in summer, autumn and winter](docs/seasons.png)
+
+- **Autumn** turns the leaves to the plant's autumn colour, the edges and tips to a
+  second one (`autumn`, `autumn_edge`, how far they have turned in `turned`). The
+  presets have their species' colours: oak russet, beech copper, birch and linden
+  yellow, maple red, spindle pink, dogwood purple, larch gold, grass straw, bracken
+  rust. The blossoms are over, of trees and herbs alike; nothing else is taken off.
+- **Winter** leaves a deciduous plant bare: leaves, blossoms and fruits go, the
+  fruits not where `fruit_stays` (rowan, hawthorn, the roses, the berry bush,
+  spindle, guelder rose, sea buckthorn). Cones, seed heads and the organs of the fantasy trees (lanterns, pods,
+  beads, moss) stay. Herbs, grass and ferns stand on dry
+  in `winter`, their flowers gone. Evergreens (conifers, palms, box, holly, privet,
+  broom, periwinkle) do not change. `habit` says which a plant is; by default its kind decides,
+  and the European larch is deciduous.
+
+Every part that stays keeps its mesh, vertex for vertex. Cards keep their places and
+draw their picture in the season's colours, bare in winter; voxels keep their cubes
+and take the season's colours in their palette. They stand for the small branches
+as well as the leaves, so a bare plant's voxels stay, in the colour of its bark. So
+the seasons of one plant can share their geometry:
+
+```sh
+cargo run --release -- export --kind tree --preset oak --cards --seasons
+```
+
+writes `exports/tree_oak_1_summer.gltf`, `_autumn.gltf` and `_winter.gltf`, which
+all read one buffer, `tree_oak_1.bin`, and the textures as PNG files beside them, each
+written once (with `--out "my oak.glb"` the files are `my oak_*.gltf` and the URIs
+inside are percent-encoded). Every level is in each file, so `--lod-files` is refused
+with it, and `--season` is ignored. The autumn file draws the summer one's primitives with other materials, less the
+blossoms; the winter file leaves more out. The export checks that every part is the
+summer one's to the bit and writes nothing if one is not. The wind response, height
+and crown shade stay the summer plant's (they are in the vertices); the weight in
+`extras` is the season's.
 
 ### Stumps, felled trees and fallen trunks
 
@@ -1291,7 +1442,7 @@ This is the fourth step of [FANTASY_PLAN.md](FANTASY_PLAN.md).
 
 | Path | Contents |
 |---|---|
-| `src/plant/` | parameters, presets and the generators for each kind; `light.rs` is the light inside a crown (for competition for light and crown shade), `collision.rs` the collision shapes, `organs.rs` what a woody plant carries besides leaves and fruits, `recipe.rs` plants from recipes |
+| `src/plant/` | parameters, presets and the generators for each kind; `light.rs` is the light inside a crown (for competition for light and crown shade), `collision.rs` the collision shapes, `impostor.rs` the pictures of an octahedral impostor, `hedge.rs` the body a hedge is clipped to, `organs.rs` what a woody plant carries besides leaves and fruits, `recipe.rs` plants from recipes |
 | `src/meshdata.rs` | mesh building blocks: tubes, leaves, cards, ellipsoids, turned shapes; the simplifier and mesh optimizer passes |
 | `src/texture.rs` | procedural bark, skin, leaf, petal, blossom and fruit textures, their gradients and cells, and their glow maps |
 | `src/export.rs` | the `.glb` writer |
@@ -1300,7 +1451,7 @@ This is the fourth step of [FANTASY_PLAN.md](FANTASY_PLAN.md).
 | `src/main.rs` | the viewer and the command line |
 | `src/mcp.rs` | `verdant mcp`, the tools for an agent |
 | `tests/mcp.rs` | starts `verdant mcp` and speaks to it as a client does |
-| `tests/generate.rs` | checks every preset: sound meshes, bounds, determinism, glTF round trip, parameter files, levels of detail, the simplifier and optimizer passes, glow, looks, organs, recipes (the presets and random ones), crown shade, collision shapes in the file, that no part comes off the plant, in still air or in wind, and that every preset is still the plant stored in `tests/presets.snapshot` |
+| `tests/generate.rs` | checks every preset: sound meshes, bounds, determinism, glTF round trip, parameter files, levels of detail, the simplifier and optimizer passes, glow, looks, organs, recipes (the presets and random ones), crown shade, collision shapes in the file, hedges cut to their body, that no part comes off the plant, in still air or in wind, and that every preset is still the plant stored in `tests/presets.snapshot` |
 
 ## Sources
 
@@ -1409,6 +1560,10 @@ The rules above come from these works:
   thickness is what the rule says, not what they carry. A recipe that asks for more
   than the budget is cut off where the budget runs out, which can leave one side of a
   plant fuller than the other.
+- A hedge is the one clipped shape: no balls, cones or other topiary. Its cuts are not
+  drawn (the leaves crowded on each cut shoot cover them), it is always straight along
+  x, and a hornbeam or beech hedge does not keep its brown leaves through winter as a
+  real one does.
 - Textures are stylised and generated per plant, not shared in an atlas.
 - The viewer loads parameter files, not `.glb` files; the parameters in a `.glb`
   (`extras.verdant.spec`) are the same data.

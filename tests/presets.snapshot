@@ -56,6 +56,9 @@ Flower / Neon orchid / seed 23: 2a98d89c55b04b40 8f18910f48f581b8 a2bc39ebc94871
 Flower / Opal lily / seed 1: 89ca9d8f0e2ba2b8 9f25f14dce39eae1 daf3c45f0dfc5acd
 Flower / Opal lily / seed 7: 072e07ea6c1652c6 607fff4aef9931d7 daf3c45f0dfc5acd
 Flower / Opal lily / seed 23: d2edf0898296ac7d 3fea59372432cfbe daf3c45f0dfc5acd
+Flower / Stinging nettle / seed 1: 9bb4e57e75db003c e0a5b8d959f8dde0 17ea0fb92829a821
+Flower / Stinging nettle / seed 7: d1099acbf72e8bb4 31b775ec052719bb 17ea0fb92829a821
+Flower / Stinging nettle / seed 23: 1d67f84c56b94e9c 004b7c144c9fe2e2 17ea0fb92829a821
 Bush / Round shrub / seed 1: 329db1d22e4b572c 79fcd251da7f5890 295f956a19e09928
 Bush / Round shrub / seed 7: 9d184d0ba1a5eacc 7887da167ba2511b fe9bca3a798f8f8b
 Bush / Round shrub / seed 23: 342d035d76e68083 c93e4b18a7ccf26d e6138b409edc0a3f
@@ -119,6 +122,24 @@ Bush / Bilberry / seed 23: 19ea3869d2155cd7 ab02f069d0b9b14b 4e168ce09b3408b9
 Bush / Spindle / seed 1: 37f8f5966ceeba06 c2489e5c07d8d842 95520d34ba90c411
 Bush / Spindle / seed 7: 9f8b2fa07a0a0ff7 0a79858c409dcec5 3a9f34706af759b0
 Bush / Spindle / seed 23: b112150f32799ddc ea54e651b94db1f8 118ce1b8da1e891c
+Bush / Privet hedge / seed 1: 386143293919eda1 39d50c70357f4205 a190b1685e4b6959
+Bush / Privet hedge / seed 7: 469e13f64adf9a3b d7d7a6c881dcdeb4 9117f4e36adb0803
+Bush / Privet hedge / seed 23: 63667c75aa9aecac 5c511d281ef8cd4a b2ffa541379dd315
+Bush / Hornbeam hedge / seed 1: 7986074b7c783def b3f4945570caa210 5eb2317174877526
+Bush / Hornbeam hedge / seed 7: 70bdd572f2ba8e14 5a2e441c98afaf5e cceb995a15c98da6
+Bush / Hornbeam hedge / seed 23: d3c441ff6b351426 74d100b22b3f391f 2acc8d8d7b707645
+Bush / Alder buckthorn / seed 1: 70773adf7943b28a de8bca0bb9ce3acb 6aced2dcce730b76
+Bush / Alder buckthorn / seed 7: 84898c6d225ab5dc eba3a80208b71d03 7305942ef7b75b73
+Bush / Alder buckthorn / seed 23: afc3c427b3fe1230 be355f5a80349371 da3ebe2e9d5298fa
+Bush / Guelder rose / seed 1: adc7d9cf14415510 9c7a692e6a4c8097 ea6ce9bc3e5e2edc
+Bush / Guelder rose / seed 7: 9c133f6cb0b060e3 878eba11a63c6c38 acbda6fb1d07ab46
+Bush / Guelder rose / seed 23: e8fd2e1672738ade 6825bc72e11dc956 ee5108196b0b4151
+Bush / Sea buckthorn / seed 1: 9c7ce4483cd1f94f 12d99e65463d1a8e b65f2142f73426a0
+Bush / Sea buckthorn / seed 7: c7961ff67255c6ab 2e8ab66de2e19f68 ec04cdc017feb0d3
+Bush / Sea buckthorn / seed 23: 7fcc2b56c6a83da5 46205da2776f742a 7b186c3bfaac13af
+Bush / Periwinkle / seed 1: d0ce17c82ee8f8ab 0b6032cb14e0339b e2c4b2b978b6f7c9
+Bush / Periwinkle / seed 7: 8a66d6b878a0e853 c08b3d3a05cd044c 107ce617bf2beda9
+Bush / Periwinkle / seed 23: e1160126393db95d f47ff0a41d471279 e5d746e849679f75
 Tree / Oak / seed 1: 629c683c81cace74 307fa110906e538f 276a8ecb179ac8d8
 Tree / Oak / seed 7: 34aa5a795c7be6dd 7e5889a10d8de3d0 9da614c07be85e12
 Tree / Oak / seed 23: 73963002d76083b7 d2f88ed2ec5690b2 a6e8c5a43bf0635d
@@ -170,6 +191,27 @@ Tree / Lombardy poplar / seed 23: edc8aa0174d96834 3725ce5bd104d069 50fe53c04d1d
 Tree / Elm / seed 1: 6efa346302224cc6 c335f442765b02b5 e1e30368ed802540
 Tree / Elm / seed 7: 63a380470e86c3d1 63b8dffcc84fbf1d 7992a1c81ec89055
 Tree / Elm / seed 23: de2f6c6baf39fd56 2812e55c733661d0 49d8229758cdc80f
+Tree / Ash / seed 1: c8c7c498f0ebcb0a 6371b3f003f76528 156cf8b508c8f4e0
+Tree / Ash / seed 7: 53721fbaa94f1e65 ccc62dea5080e65d d43126b832a0656d
+Tree / Ash / seed 23: 7877d25eecfb63d2 2cf81f5b5c7b14f2 441172aaa3710a37
+Tree / Rowan / seed 1: 96850d80d44089b8 4103969cfc1d99e1 24a742250a1d0e63
+Tree / Rowan / seed 7: 384044f13d0aa436 05754231a65be441 fc685268e98a8e31
+Tree / Rowan / seed 23: 7532b137b367fc50 d83f34bbba4b61e6 2e8dd90ae88b2dd9
+Tree / Black locust / seed 1: 3717e650c7883052 bd9ba45bc8102a98 0ec31ba7cedbb807
+Tree / Black locust / seed 7: c264a84cc6568961 fa48513f4738ccac 8570c37529cb2e07
+Tree / Black locust / seed 23: 9f4301c32047f1e4 9dec0dbb500aa67c dba134ce9129e03d
+Tree / Horse chestnut / seed 1: 01a19625534b1aa5 d80670c4dc600443 39b4f1c7fbcf754a
+Tree / Horse chestnut / seed 7: 3315fa5d09c819d4 6d73a699db394ab1 090007b448333449
+Tree / Horse chestnut / seed 23: f0e2500fed271ca5 038bbb7f7c3b7ccb c072672a9f113d8e
+Tree / Aspen / seed 1: fd7a6c94d4af713d 042084074add7e91 b614c932e34ca1c0
+Tree / Aspen / seed 7: 6ec9641ff97b56a5 caefbcf4f0c443f6 2bb8b3e7e02213b1
+Tree / Aspen / seed 23: f2abf2d043225e15 ca78bbcabd70c240 258b494fdd8389c6
+Tree / White willow / seed 1: e9f11742b33648b2 7a8bfcca17290d97 33f2304b7a9354b8
+Tree / White willow / seed 7: 0dc6f6aef955813a be072a57e01c0e73 15654758764bf27a
+Tree / White willow / seed 23: 8b9804a9d7812246 1214964dbe43f346 c2f681664272dd87
+Tree / Goat willow / seed 1: 2501f4722e736e4d 878121392d025407 2257d6be5993a0d5
+Tree / Goat willow / seed 7: 052f3afe5ffe3dec a63401639daacbf9 19aacf92edf47dbd
+Tree / Goat willow / seed 23: eb95eac7eaa1732a a926aab5f4a5ea16 45aaa41c6270b239
 Conifer / Spruce / seed 1: ee8d3bb4d6e73878 2022e95708228002 2e7305ad9fcd882f
 Conifer / Spruce / seed 7: 41b762b1bef85e6c 55d468b9afa2d987 36aa22658dffaa37
 Conifer / Spruce / seed 23: 7d0546e9781affda 9dc5950a146cd3a1 b8082a62ca370495

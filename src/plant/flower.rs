@@ -5,7 +5,7 @@ use bevy::math::{Quat, Vec2, Vec3};
 
 use super::{Builder, FlowerParams, WindResponse, bark_material, detailed, leaf_material, organs};
 use crate::{
-    meshdata::{Leaf, Limb, TubePoint, Wind, perpendicular},
+    meshdata::{Leaf, LeafForm, Limb, TubePoint, Wind, perpendicular},
     rng::Rng,
     texture::BarkStyle,
 };
@@ -105,13 +105,16 @@ pub(crate) fn build(
             (path[i].pos, dirs[i], path[i].sway)
         };
 
-        // Leaves up the stem, smaller towards the top.
+        // Leaves up the stem, smaller towards the top. Where each sits is kept for
+        // the tassels.
+        let mut nodes = Vec::new();
         for l in 0..p.leaves {
-            let t = 0.12 + 0.55 * (l as f32 + r.f32() * 0.6) / p.leaves.max(1) as f32;
+            let t = 0.12 + p.leaf_span * (l as f32 + r.f32() * 0.6) / p.leaves.max(1) as f32;
             let (base, stem_dir, sway) = at(t);
             let la = a + l as f32 * GOLDEN_ANGLE + r.signed() * 0.3;
             let side = Vec3::new(la.cos(), 0.0, la.sin());
             let dir = (side * 0.8 + stem_dir * 0.6).normalize();
+            nodes.push((t, side));
             let length = p.leaf_size * (1.0 - 0.45 * t) * r.range(0.8, 1.15);
             out.part("leaves", leaf_mat).leaf(&Leaf {
                 // From the middle of the stem, so the leaf stays joined to it.
@@ -196,6 +199,58 @@ pub(crate) fn build(
                 Wind::new(sway, 0.0, phase),
             );
         }
+
+        // Tassels and stinging hairs draw their numbers after everything else of the
+        // stem, so a plant without them draws what it did.
+        if p.tassels > 0.0 {
+            for &(t, side) in &nodes {
+                // Two strands from the axil of each upper leaf.
+                for k in 0..2 {
+                    let spread = r.signed() * 0.5 + if k == 0 { 0.35 } else { -0.35 };
+                    let long = p.tassels * r.range(0.75, 1.15) * (1.15 - 0.4 * t);
+                    if t < 0.3 {
+                        continue;
+                    }
+                    let (base, stem_dir, sway) = at(t);
+                    let away = Quat::from_axis_angle(stem_dir, spread) * side;
+                    let away = (away - stem_dir * away.dot(stem_dir)).normalize_or(side);
+                    tassel(p, detail, out, base, away, long, sway, phase);
+                }
+            }
+        }
+        if p.hairs > 0 {
+            for (i, joint) in path.iter().enumerate().take(segments as usize) {
+                for _ in 0..p.hairs {
+                    let around = r.f32() * std::f32::consts::TAU;
+                    let lift = r.range(0.2, 0.9);
+                    let roll = r.f32() * std::f32::consts::TAU;
+                    let long = r.range(0.002, 0.004);
+                    let stem_dir = dirs[i];
+                    let radial = Quat::from_axis_angle(stem_dir, around) * perpendicular(stem_dir);
+                    let dir = (radial * lift.cos() + stem_dir * lift.sin()).normalize();
+                    let mesh = out.part("hairs", || {
+                        organs::sliver([0.5, 0.58, 0.36], [0.88, 0.92, 0.82])
+                    });
+                    mesh.form = LeafForm::default();
+                    // From the axis of the stem, so that it stays on whatever a level
+                    // makes of the stem.
+                    mesh.leaf(&Leaf {
+                        base: joint.pos,
+                        dir,
+                        normal: Quat::from_axis_angle(dir, roll) * perpendicular(dir),
+                        length: joint.radius * 1.05 + long,
+                        width: 0.0005,
+                        bend: 0.0,
+                        fold: 0.0,
+                        segments: 1,
+                        wind: Wind::new(joint.sway, 0.0, phase),
+                        sway_gain: 0.0,
+                        taper: Some(organs::pointed),
+                        ..Leaf::default()
+                    });
+                }
+            }
+        }
     }
     WindResponse {
         bend: 0.3,
@@ -204,6 +259,46 @@ pub(crate) fn build(
         rate: 1.0,
         limbs: false,
     }
+}
+
+/// A strand of tiny flowers hanging from the stem's axis at `base`: out along `away`,
+/// then down, knotted with clusters of flowers, `long` metres.
+#[allow(clippy::too_many_arguments)]
+fn tassel(
+    p: &FlowerParams,
+    detail: f32,
+    out: &mut Builder,
+    base: Vec3,
+    away: Vec3,
+    long: f32,
+    sway: f32,
+    phase: f32,
+) {
+    let knots = detailed(14.0, detail, 4);
+    let thick = (p.stem_radius * 0.4).max(0.0008);
+    let path: Vec<TubePoint> = (0..=knots)
+        .map(|k| {
+            let f = k as f32 / knots as f32;
+            // A knot of flowers at every other ring, the strand thin between them.
+            let knot = if k > 0 && k % 2 == 0 { 1.0 } else { 0.55 };
+            TubePoint {
+                pos: base + away * long * 0.4 * f.sqrt() - Vec3::Y * long * 0.9 * f.powf(1.4),
+                radius: thick * knot * (1.0 - 0.35 * f),
+                sway,
+                limb: Limb::ZERO,
+            }
+        })
+        .collect();
+    out.part("tassels", || {
+        bark_material(BarkStyle::Scales, p.tassel_color, 5)
+    })
+    .tube(
+        &path,
+        detailed(5.0, detail, 3),
+        Vec2::new(1.0, 6.0),
+        phase,
+        0.0,
+    );
 }
 
 pub(crate) fn head(

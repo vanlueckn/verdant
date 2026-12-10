@@ -2556,6 +2556,25 @@ fn swatches() {
         };
         save(name, &spec, &paint, GlowPattern::Veins);
     }
+    for shape in LeafShape::COMPOUND {
+        let spec = TextureSpec::Leaf {
+            shape,
+            color: [0.16, 0.36, 0.08],
+            accent: [0.3, 0.46, 0.12],
+            spray: 1,
+        };
+        let name = shape.label().to_lowercase();
+        let name: String = name
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ')
+            .collect();
+        save(
+            &format!("leaf-{}", name.replace(' ', "-")),
+            &spec,
+            &Paint::default(),
+            GlowPattern::Veins,
+        );
+    }
 }
 
 /// Old presets with organs switched on: the name, the kind and preset, and what is
@@ -3282,6 +3301,84 @@ fn glb_holds_the_cards_of_each_level() {
         .map(|l| l["cards"].as_u64().unwrap_or(0))
         .collect();
     assert_eq!(cards, [0, 0, 1, 2]);
+}
+
+/// An octahedral impostor is one more level after the last: a quad of two
+/// triangles with the material that names its atlas, the atlas holding the plant,
+/// and nothing of the levels before it changed.
+#[test]
+fn glb_holds_an_octahedral_impostor_as_its_last_level() {
+    use verdant::plant::impostor::ImpostorOptions;
+    let full = generate(&PlantSpec::preset(PlantKind::Bush, 0, 1));
+    let options = ExportOptions {
+        texture_size: 64,
+        impostor: Some(ImpostorOptions {
+            frames: 4,
+            frame_size: 32,
+        }),
+        ..ExportOptions::default()
+    };
+    let plain_options = ExportOptions {
+        texture_size: 64,
+        ..ExportOptions::default()
+    };
+    let json = glb_json(&glb(&full, &options).unwrap());
+    let plain = glb_json(&glb(&full, &plain_options).unwrap());
+    let meshes = json["meshes"].as_array().unwrap();
+    let before = plain["meshes"].as_array().unwrap();
+    assert_eq!(meshes.len(), before.len() + 1);
+    for (mesh, old) in meshes.iter().zip(before) {
+        assert_eq!(mesh, old, "a level before the impostor changed");
+    }
+    let last = &json["nodes"][meshes.len() - 1];
+    assert!(
+        last["name"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("_LOD{}", meshes.len() - 1))
+    );
+    let quad = &meshes[meshes.len() - 1]["primitives"][0];
+    let indices = quad["indices"].as_u64().unwrap() as usize;
+    assert_eq!(json["accessors"][indices]["count"], 6);
+    let material = &json["materials"][quad["material"].as_u64().unwrap() as usize];
+    assert_eq!(material["name"], "octahedral_impostor");
+    assert_eq!(material["alphaMode"], "MASK");
+    let layout = &material["extras"]["verdant"]["octahedral_impostor"];
+    assert_eq!(layout["layout"], "hemi-octahedral");
+    assert_eq!(layout["frames"], 4);
+    assert!(layout["radius"].as_f64().unwrap() > 0.0);
+    // Both maps are there: the pictures and the normals.
+    assert!(material["pbrMetallicRoughness"]["baseColorTexture"].is_object());
+    assert!(material["normalTexture"].is_object());
+    // The level list in the extras names the impostor last.
+    let lods = json["nodes"][0]["extras"]["verdant"]["lods"]
+        .as_array()
+        .unwrap();
+    assert_eq!(lods.len(), meshes.len());
+    assert!(
+        lods.last().unwrap()["impostor"].is_object(),
+        "{}",
+        lods.last().unwrap()
+    );
+    // The impostor is drawn down to where the plant was culled before, and the last
+    // level hands over to it sooner; the levels before keep their ends.
+    let coverage = |root: &serde_json::Value| -> Vec<f64> {
+        root["nodes"][0]["extras"]["MSFT_screencoverage"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    };
+    let (with, without) = (coverage(&json), coverage(&plain));
+    let last = without.len() - 1;
+    assert_eq!(with.len(), without.len() + 1);
+    assert_eq!(with[..last], without[..last]);
+    assert_eq!(with[last + 1], without[last]);
+    assert!(
+        with[last] > without[last] && with[last] < without[last - 1],
+        "{with:?}"
+    );
 }
 
 /// A recipe file written by hand: what it leaves out keeps its default, and a rule may
@@ -4471,4 +4568,385 @@ fn remains_weather_with_the_years() {
             "{name}: it doesn't sink"
         );
     }
+}
+
+/// Every preset of every kind in `season`, at every level of `levels` (summer first).
+fn in_season(
+    kind: PlantKind,
+    preset: usize,
+    seed: u32,
+    season: verdant::plant::Season,
+    levels: &[Lod],
+) -> Vec<Plant> {
+    let mut spec = PlantSpec::preset(kind, preset, seed);
+    spec.params.seasons_mut().season = season;
+    let full = generate(&spec);
+    levels.iter().map(|lod| full.at_lod(lod)).collect()
+}
+
+#[test]
+fn seasons_change_colours_and_take_parts_off_never_the_shape() {
+    use verdant::plant::{LeafHabit, Season};
+    let mut failures = Vec::new();
+    for kind in PlantKind::ALL {
+        // Voxels for the kinds that have them, on their last level; cards before it.
+        let levels = Lod::levels_for(4, true, kind.has_cards());
+        for (i, name) in kind.presets().iter().enumerate() {
+            let summer = in_season(kind, i, 7, Season::Summer, &levels);
+            let habit = PlantSpec::preset(kind, i, 7)
+                .params
+                .seasons()
+                .habit
+                .of(kind);
+            for season in [Season::Autumn, Season::Winter] {
+                let other = in_season(kind, i, 7, season, &levels);
+                for (level, (s, o)) in summer.iter().zip(&other).enumerate() {
+                    let what = format!("{} / {name} / {season:?} / level {level}", kind.label());
+                    // Every part that stays is the summer one's, in the same order.
+                    let mut next = 0;
+                    for part in &o.parts {
+                        match (next..s.parts.len()).find(|&j| {
+                            s.parts[j].name == part.name
+                                && s.parts[j].mesh.same_vertices(&part.mesh)
+                        }) {
+                            Some(j) => next = j + 1,
+                            None => failures.push(format!("{what}: '{}' moved", part.name)),
+                        }
+                    }
+                    let names = |p: &Plant| p.parts.iter().map(|p| p.name).collect::<Vec<_>>();
+                    // Autumn takes only the blossoms off; an evergreen nothing.
+                    let kept = |p: &Plant| {
+                        p.parts
+                            .iter()
+                            .map(|p| p.name)
+                            .filter(|n| {
+                                habit == LeafHabit::Evergreen
+                                    || !matches!(
+                                        *n,
+                                        "flowers" | "umbels" | "petals" | "centres" | "tassels"
+                                    )
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    let autumn_or_evergreen =
+                        season == Season::Autumn || habit == LeafHabit::Evergreen;
+                    if autumn_or_evergreen && kept(o) != kept(s) {
+                        failures.push(format!(
+                            "{what}: parts {:?} became {:?}",
+                            names(s),
+                            names(o)
+                        ));
+                    }
+                    if habit == LeafHabit::Evergreen
+                        && s.parts
+                            .iter()
+                            .zip(&o.parts)
+                            .any(|(a, b)| a.material.texture != b.material.texture)
+                    {
+                        failures.push(format!("{what}: an evergreen changed colour"));
+                    }
+                    let blossoms = ["flowers", "umbels", "petals", "centres", "tassels"];
+                    if habit != LeafHabit::Evergreen
+                        && let Some(left) = names(o).into_iter().find(|n| blossoms.contains(n))
+                    {
+                        failures.push(format!("{what}: blossoms over, but '{left}' is left"));
+                    }
+                    // Voxels stand for the small branches too: they stay in every season.
+                    if names(s).contains(&"voxels") && !names(o).contains(&"voxels") {
+                        failures.push(format!("{what}: the voxels went"));
+                    }
+                    if season == Season::Winter && habit == LeafHabit::Deciduous {
+                        let fallen = [
+                            "leaves",
+                            "yellowing leaves",
+                            "dead leaves",
+                            "needles",
+                            "dead needles",
+                        ];
+                        let left: Vec<_> = names(o)
+                            .into_iter()
+                            .filter(|n| fallen.contains(n))
+                            .collect();
+                        if !left.is_empty() {
+                            failures.push(format!("{what}: bare, but still has {left:?}"));
+                        }
+                        let stays = PlantSpec::preset(kind, i, 7).params.seasons().fruit_stays;
+                        let had = names(s).contains(&"fruits");
+                        if had && names(o).contains(&"fruits") != stays {
+                            failures.push(format!(
+                                "{what}: fruit should {}",
+                                if stays { "stay" } else { "fall" }
+                            ));
+                        }
+                    }
+                    // Herbs stand on dry in winter: what stays of their leaves is
+                    // another colour.
+                    if season == Season::Winter && habit == LeafHabit::Withering {
+                        for part in &o.parts {
+                            let dries =
+                                matches!(part.name, "leaves" | "blades" | "fronds" | "stems");
+                            let summer = s.parts.iter().find(|p| p.name == part.name);
+                            if dries
+                                && summer
+                                    .is_some_and(|p| p.material.texture == part.material.texture)
+                            {
+                                failures.push(format!("{what}: '{}' did not dry", part.name));
+                            }
+                        }
+                    }
+                }
+                // Autumn turns the leaves of every plant that is not evergreen.
+                if season == Season::Autumn
+                    && habit != LeafHabit::Evergreen
+                    && let Some(green) = summer[0]
+                        .parts
+                        .iter()
+                        .find(|p| matches!(p.name, "leaves" | "needles" | "blades" | "fronds"))
+                    && other[0]
+                        .parts
+                        .iter()
+                        .find(|p| p.name == green.name)
+                        .is_none_or(|turned| turned.material.texture == green.material.texture)
+                {
+                    failures.push(format!(
+                        "{} / {name}: autumn left the leaves green",
+                        kind.label()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn bare_plants_hold_together() {
+    use verdant::plant::Season;
+    // Cards on the levels before the last, voxels on the last.
+    let levels = Lod::levels_for(4, true, true);
+    let mut failures = Vec::new();
+    for kind in [PlantKind::Tree, PlantKind::Bush, PlantKind::Conifer] {
+        for i in 0..kind.presets().len() {
+            for (level, plant) in in_season(kind, i, 7, Season::Winter, &levels)
+                .iter()
+                .enumerate()
+            {
+                for (strength, time) in [(0.0, 0.0), (2.5, 1.7)] {
+                    let floating = floating_parts(plant, strength, time);
+                    if !floating.is_empty() {
+                        failures.push(format!(
+                            "{} / {} / level {level}, wind {strength}: {floating:?}",
+                            kind.label(),
+                            kind.presets()[i]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn seasons_share_one_buffer() {
+    let dir = scratch("seasons");
+    let spec = PlantSpec::preset(PlantKind::Tree, 0, 1);
+    let options = ExportOptions {
+        lods: 3,
+        cards: true,
+        texture_size: 64,
+        ..ExportOptions::default()
+    };
+    let written = verdant::export::write_seasons(&spec, &dir, "oak", &options).unwrap();
+    let bin = std::fs::read(dir.join("oak.bin")).unwrap();
+    let mut accessors = None;
+    for season in ["summer", "autumn", "winter"] {
+        let path = dir.join(format!("oak_{season}.gltf"));
+        assert!(written.contains(&path));
+        let root: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(root["buffers"][0]["uri"], "oak.bin");
+        assert_eq!(root["buffers"][0]["byteLength"], bin.len());
+        // One set of accessors into one buffer for every season.
+        match &accessors {
+            None => accessors = Some(root["accessors"].clone()),
+            Some(a) => assert_eq!(*a, root["accessors"], "{season}"),
+        }
+        for image in root["images"].as_array().unwrap() {
+            assert!(dir.join(image["uri"].as_str().unwrap()).exists());
+        }
+        let leaves = root["meshes"][0]["primitives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| {
+                root["materials"][p["material"].as_u64().unwrap() as usize]["name"] == "leaves"
+            })
+            .count();
+        assert_eq!(leaves, if season == "winter" { 0 } else { 1 }, "{season}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The hedge presets: index and name.
+fn hedges() -> Vec<(usize, &'static str)> {
+    PlantKind::Bush
+        .presets()
+        .iter()
+        .enumerate()
+        .filter(
+            |(i, _)| match PlantSpec::preset(PlantKind::Bush, *i, 1).params {
+                PlantParams::Bush(p) => p.clip.on(),
+                _ => false,
+            },
+        )
+        .map(|(i, name)| (i, *name))
+        .collect()
+}
+
+#[test]
+fn a_hedge_is_clipped_to_one_body() {
+    let found = hedges();
+    assert!(found.len() >= 2, "{found:?}");
+    for (i, name) in found {
+        for seed in seeds() {
+            let spec = PlantSpec::preset(PlantKind::Bush, i, seed);
+            let PlantParams::Bush(p) = &spec.params else {
+                unreachable!()
+            };
+            let (length, height, clip) = (p.clip.length, p.height, p.clip);
+            // Half the width across the row at height `y`, as the body narrows.
+            let across =
+                |y: f32| clip.width * 0.5 * (1.0 - clip.batter * (y / height).clamp(0.0, 1.0));
+            let plant = generate(&spec);
+            // The wood stays inside the body; the leaves on the cut shoots reach out
+            // over it by no more than a leaf.
+            for part in &plant.parts {
+                let reach = if part.name.contains("leaves") {
+                    p.leaf_size * 1.2
+                } else {
+                    0.02
+                };
+                for v in &part.mesh.positions {
+                    assert!(
+                        v[0].abs() <= length * 0.5 + reach
+                            && v[2].abs() <= across(v[1]) + reach
+                            && v[1] <= height + reach,
+                        "{name} seed {seed}: {} at {v:?} is outside the hedge",
+                        part.name
+                    );
+                    // Leaves stand upright on the sides and lie flat at the foot.
+                    assert!(
+                        v[1] > -0.05,
+                        "{name} seed {seed}: {} at {v:?} is under the ground",
+                        part.name
+                    );
+                }
+            }
+            // A lower level grows its leaves to cover for the rest, never far out of
+            // the body.
+            for (_, level) in generate_lods(&spec, 4).iter().skip(1) {
+                for part in level.parts.iter().filter(|p| p.name.contains("leaves")) {
+                    let reach = p.leaf_size * 2.0;
+                    for v in &part.mesh.positions {
+                        assert!(
+                            v[0].abs() <= length * 0.5 + reach
+                                && v[2].abs() <= across(v[1]) + reach
+                                && v[1] <= height + reach,
+                            "{name} seed {seed}: a lower level's leaf at {v:?} is outside"
+                        );
+                    }
+                }
+            }
+            // It is one body, not a row of bushes: leaves cover both sides and the top
+            // in cells of 20 cm, near the surface.
+            let leaves = part(&plant, "leaves");
+            let cell = 0.2;
+            let (nx, ny, nz) = (
+                ((length - 0.5) / cell) as usize,
+                ((height * 0.75) / cell) as usize,
+                ((across(height) * 2.0 - 0.2) / cell).max(1.0) as usize,
+            );
+            let mut sides = [vec![false; nx * ny], vec![false; nx * ny]];
+            let mut top = vec![false; nx * nz];
+            for v in &leaves.positions {
+                let x = ((v[0] + length * 0.5 - 0.25) / cell).floor();
+                if x < 0.0 || x >= nx as f32 {
+                    continue;
+                }
+                let y = ((v[1] - height * 0.2) / cell).floor();
+                if y >= 0.0 && y < ny as f32 && v[2].abs() > across(v[1]) - 0.25 {
+                    let side = usize::from(v[2] > 0.0);
+                    sides[side][y as usize * nx + x as usize] = true;
+                }
+                // The band along the top is centred on the row.
+                let z = ((v[2] + nz as f32 * cell * 0.5) / cell).floor();
+                if z >= 0.0 && z < nz as f32 && v[1] > height - 0.25 {
+                    top[z as usize * nx + x as usize] = true;
+                }
+            }
+            let share = |cells: &[bool]| {
+                cells.iter().filter(|&&c| c).count() as f32 / cells.len().max(1) as f32
+            };
+            for (what, cells) in [
+                ("one side", &sides[0]),
+                ("the other side", &sides[1]),
+                ("the top", &top),
+            ] {
+                assert!(
+                    share(cells) > 0.9,
+                    "{name} seed {seed}: {what} is covered in {:.0}% of its cells",
+                    share(cells) * 100.0
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_young_hedge_is_lower_and_narrower() {
+    for (i, name) in hedges() {
+        let young = generate(&aged(PlantKind::Bush, i, 7, 0.1));
+        let grown = generate(&PlantSpec::preset(PlantKind::Bush, i, 7));
+        let width = |plant: &Plant| {
+            plant
+                .parts
+                .iter()
+                .flat_map(|p| &p.mesh.positions)
+                .map(|v| v[2].abs())
+                .fold(0.0f32, f32::max)
+        };
+        assert!(young.height < grown.height * 0.75, "{name}");
+        assert!(width(&young) < width(&grown), "{name}");
+        // The row is planted all at once: as long young as grown.
+        let long = |plant: &Plant| {
+            plant
+                .parts
+                .iter()
+                .filter(|p| p.name == "bark")
+                .flat_map(|p| &p.mesh.positions)
+                .map(|v| v[0].abs())
+                .fold(0.0f32, f32::max)
+        };
+        assert!(long(&young) > long(&grown) * 0.8, "{name}");
+    }
+}
+
+#[test]
+fn files_from_before_hedges_grow_what_they_did() {
+    let spec = PlantSpec::preset(PlantKind::Bush, 1, 7);
+    let mut json: serde_json::Value = serde_json::from_str(&spec.to_json()).unwrap();
+    let params = json["params"]["Bush"].as_object_mut().unwrap();
+    assert!(params.remove("clip").is_some());
+    let old = PlantSpec::from_json(&json.to_string()).unwrap();
+    assert_eq!(old, spec);
+    assert!(same(&generate(&old), &generate(&spec)));
+    // Part of the clip is enough: the rest is as by default.
+    json["params"]["Bush"]["clip"] = serde_json::json!({ "shape": "hedge", "width": 1.5 });
+    let PlantParams::Bush(p) = PlantSpec::from_json(&json.to_string()).unwrap().params else {
+        panic!("a bush")
+    };
+    assert!(p.clip.on());
+    assert_eq!(p.clip.width, 1.5);
+    assert_eq!(p.clip.length, verdant::plant::Clip::default().length);
 }

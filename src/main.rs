@@ -25,13 +25,14 @@ use bevy_egui::{
     input::egui_wants_any_pointer_input,
 };
 use verdant::{
-    export::{ExportOptions, write_glb},
+    export::{ExportOptions, write_glb, write_seasons},
     plant::{
-        Along, Attach, AxisRule, Collision, CollisionOptions, ConeShape, ConiferHabit,
+        Along, Attach, AxisRule, ClipShape, Collision, CollisionOptions, ConeShape, ConiferHabit,
         ConiferParams, Face, FernParams, FlowerParams, GlowGroup, GlowPlace, GrassFlower,
-        GrassParams, Grows, LeafRule, Lod, Mass, OrganKind, Organs, PalmParams, Phyllotaxis, Place,
-        Plant, PlantGlow, PlantKind, PlantLook, PlantParams, PlantSpec, RecipeParams, Remains,
-        SeedHead, TipOrgan, Wood, WoodyParams, generate,
+        GrassParams, Grows, LeafHabit, LeafRule, Lod, Mass, OrganKind, Organs, PalmParams,
+        Phyllotaxis, Place, Plant, PlantGlow, PlantKind, PlantLook, PlantParams, PlantSpec,
+        RecipeParams, Remains, Season, Seasons, SeedHead, TipOrgan, Wood, WoodyParams, generate,
+        impostor::{self, ImpostorOptions},
     },
     render,
     rng::Rng,
@@ -106,6 +107,13 @@ OPTIONS
   --age <f>              0 a sapling, 1 a very old plant; the preset is 0.7.
                          Applies to --params too
 
+  every plant
+  --season <name>        summer (the plant as it grows), autumn (leaves turned,
+                         blossoms over) or winter (deciduous plants bare, herbs
+                         withered, evergreens as they are). Only colours change and
+                         parts go: what stays is the same mesh in every season.
+                         Applies to --params too
+
   grass (the preset's values by default)
   --seed-head <type>     spike, bearded, panicle, oat, cattail or plume
   --seed-heads <f>       share of the stalks that carry a seed head, 0 to 1
@@ -142,10 +150,19 @@ OPTIONS
   --wind-as-color        store wind weights in COLOR_0 instead of _WIND
   --lod-files            write each level to its own file (name_lod1.glb, ...)
                          instead of all levels into one
+  --seasons              write name_summer.gltf, name_autumn.gltf and
+                         name_winter.gltf, which share one buffer name.bin, with
+                         the textures as PNG files beside them; every level is in
+                         each file (not with --lod-files). --season is ignored
   --save-params          also write the parameters next to the model (name.json)
   --collision            add collision shapes: capsules along the trunk and limbs
   --collision-leaves     add spheres over the foliage as well (implies --collision)
   --collision-thinnest <m>  the thinnest limb, by radius, that gets capsules (0.04)
+  --impostor             add an octahedral impostor as the last level: a quad that a
+                         renderer turns to the camera, showing the plant from the
+                         nearest of frames² directions over the upper half of the sky
+  --impostor-frames <n>  pictures along each side of its atlas (12; implies --impostor)
+  --impostor-size <px>   width of one picture (128; implies --impostor)
 ";
 
 #[derive(Clone, Debug)]
@@ -199,6 +216,10 @@ struct Args {
     withered: Option<f32>,
     /// The plant's age, if given.
     age: Option<f32>,
+    /// The season it is shown in, if given.
+    season: Option<Season>,
+    /// Export a summer, an autumn and a winter file sharing one buffer.
+    seasons: bool,
     seed_head: Option<SeedHead>,
     seed_heads: Option<f32>,
     grass_flower: Option<GrassFlower>,
@@ -211,14 +232,20 @@ struct Args {
     lod_files: bool,
     cards: bool,
     voxels: bool,
+    /// The octahedral impostor added as the last level, if asked for.
+    impostor: Option<ImpostorOptions>,
     save_params: bool,
     json: bool,
 }
 
 impl Args {
+    /// Applies `--age` and `--season`.
     fn set_age(&self, spec: &mut PlantSpec) {
         if let (Some(age), Some(growth)) = (self.age, spec.params.growth_mut()) {
             growth.age = age.clamp(0.0, 1.0);
+        }
+        if let Some(season) = self.season {
+            spec.params.seasons_mut().season = season;
         }
     }
 
@@ -327,6 +354,8 @@ fn parse_args() -> Result<Args, String> {
         dead: None,
         withered: None,
         age: None,
+        season: None,
+        seasons: false,
         seed_head: None,
         seed_heads: None,
         grass_flower: None,
@@ -366,6 +395,7 @@ fn parse_args() -> Result<Args, String> {
         lod_files: false,
         cards: false,
         voxels: false,
+        impostor: None,
         save_params: false,
         json: false,
     };
@@ -404,6 +434,29 @@ fn parse_args() -> Result<Args, String> {
             "--dead" => args.dead = Some(number(&arg, value(&arg)?)?),
             "--withered" => args.withered = Some(number(&arg, value(&arg)?)?),
             "--age" => args.age = Some(number(&arg, value(&arg)?)?),
+            "--season" => {
+                let v = value(&arg)?;
+                args.season = Some(
+                    Season::from_slug(&v)
+                        .ok_or(format!("unknown season '{v}': summer, autumn or winter"))?,
+                );
+            }
+            "--seasons" => args.seasons = true,
+            "--impostor" => {
+                args.impostor.get_or_insert_with(ImpostorOptions::default);
+            }
+            "--impostor-frames" => {
+                let frames = number("--impostor-frames", value(&arg)?)?;
+                args.impostor
+                    .get_or_insert_with(ImpostorOptions::default)
+                    .frames = frames;
+            }
+            "--impostor-size" => {
+                let size = number("--impostor-size", value(&arg)?)?;
+                args.impostor
+                    .get_or_insert_with(ImpostorOptions::default)
+                    .frame_size = size;
+            }
             "--seed-head" => {
                 let v = value(&arg)?;
                 args.seed_head =
@@ -593,6 +646,7 @@ fn export(args: &Args) -> std::io::Result<()> {
         voxels: args.voxels,
         params_file: args.save_params,
         collision: args.collision,
+        impostor: args.impostor.map(ImpostorOptions::clamped),
     };
     let mut jobs: Vec<(PlantKind, usize)> = Vec::new();
     if args.all && args.loaded.is_none() {
@@ -607,7 +661,12 @@ fn export(args: &Args) -> std::io::Result<()> {
     let many = jobs.len() > 1 || (args.all && args.loaded.is_none());
     let mut report = Vec::new();
     for (kind, preset) in jobs {
-        let spec = args.spec(kind, preset);
+        let mut spec = args.spec(kind, preset);
+        // The files of the seasons share the summer plant's geometry: it is the one
+        // told of, and the one a parameter file holds.
+        if args.seasons {
+            spec.params.seasons_mut().season = Season::Summer;
+        }
         let plant = generate(&spec);
         // A parameter file gives its name to the model.
         let name = match &args.params {
@@ -622,7 +681,17 @@ fn export(args: &Args) -> std::io::Result<()> {
             Some(dir) => dir.join(name),
             None => PathBuf::from("exports").join(name),
         };
-        let written = match write_glb(&plant, &path, &options) {
+        let written = if args.seasons {
+            let dir = path
+                .parent()
+                .unwrap_or(std::path::Path::new(""))
+                .to_path_buf();
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            write_seasons(&spec, &dir, &stem, &options)
+        } else {
+            write_glb(&plant, &path, &options)
+        };
+        let written = match written {
             Ok(written) => written,
             Err(error) => {
                 // The files written before this one are still told.
@@ -632,19 +701,35 @@ fn export(args: &Args) -> std::io::Result<()> {
                 return Err(error);
             }
         };
+        let lods = Lod::levels_for(options.lods, options.cards, options.voxels);
+        // Where each level ends on the screen as the file says it: an impostor takes
+        // the last level's end and the last level hands over sooner.
+        let mut ends: Vec<f32> = lods.iter().map(|lod| lod.screen_height).collect();
+        if options.impostor.is_some() {
+            ends = impostor::handovers(&ends);
+        }
         if args.json {
-            let levels: Vec<_> = Lod::levels_for(options.lods, options.cards, options.voxels)
+            let mut levels: Vec<_> = lods
                 .iter()
-                .map(|lod| {
+                .zip(&ends)
+                .map(|(lod, end)| {
                     let level = plant.at_lod(lod);
                     serde_json::json!({
                         "triangles": level.triangle_count(),
                         "vertices": level.vertex_count(),
                         "leaves_kept": plain(&lod.keep),
-                        "screen_height": plain(&lod.screen_height),
+                        "screen_height": plain(end),
                     })
                 })
                 .collect();
+            if let Some(o) = options.impostor {
+                levels.push(serde_json::json!({
+                    "triangles": 2,
+                    "vertices": 4,
+                    "screen_height": plain(&ends[lods.len()]),
+                    "impostor": { "frames": o.frames, "frame_size": o.frame_size },
+                }));
+            }
             // A path need not be text, and one that is not would not go into JSON as it is.
             let files: Vec<_> = written.iter().map(|f| f.to_string_lossy()).collect();
             let mut entry = serde_json::json!({
@@ -664,22 +749,29 @@ fn export(args: &Args) -> std::io::Result<()> {
         }
         println!(
             "{}  {} parts, {:.2} m tall, {}",
-            path.display(),
+            written.first().unwrap_or(&path).display(),
             plant.parts.len(),
             plant.height,
             weight_summary(&plant.mass, ", ")
         );
-        for (i, lod) in Lod::levels_for(options.lods, options.cards, options.voxels)
-            .iter()
-            .enumerate()
-        {
+        for (i, (lod, end)) in lods.iter().zip(&ends).enumerate() {
             let level = plant.at_lod(lod);
             println!(
                 "  LOD{i}  {:>6} triangles  {:>6} vertices  {:>3.0}% of the leaves  shown down to {:.0}% of the screen height",
                 level.triangle_count(),
                 level.vertex_count(),
                 lod.keep * 100.0,
-                lod.screen_height * 100.0
+                end * 100.0
+            );
+        }
+        if let Some(o) = options.impostor {
+            println!(
+                "  LOD{}       2 triangles  octahedral impostor, {} × {} pictures of {} px  shown down to {:.0}% of the screen height",
+                lods.len(),
+                o.frames,
+                o.frames,
+                o.frame_size,
+                ends[lods.len()] * 100.0
             );
         }
         for file in written.iter().skip(1) {
@@ -2054,10 +2146,11 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.u("leaves per stem", &mut p.leaves, 0..=16);
         e.u("leaves at the ground", &mut p.basal_leaves, 0..=24);
         e.f("leaf size (m)", &mut p.leaf_size, 0.02..=0.5);
+        e.f("leaves reach up", &mut p.leaf_span, 0.2..=0.85);
         e.pick(
             "leaf shape",
             &mut p.leaf_shape,
-            &LeafShape::BROAD,
+            &LeafShape::LEAVES,
             LeafShape::label,
         );
         e.color("leaf", &mut p.leaf_color);
@@ -2068,7 +2161,7 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.u("petal layers", &mut p.petal_layers, 1..=4);
         e.f("petal length (m)", &mut p.petal_length, 0.005..=0.2);
         e.f("petal width (m)", &mut p.petal_width, 0.003..=0.12);
-        e.f("cup", &mut p.cup, -0.5..=1.0);
+        e.f("cup", &mut p.cup, -1.0..=1.0);
         e.f("curl", &mut p.curl, -1.5..=1.5);
         e.f("pointed", &mut p.pointed, 0.0..=1.0);
         e.color("petal", &mut p.petal_color);
@@ -2076,6 +2169,11 @@ fn flower_controls(e: &mut Editor, p: &mut FlowerParams) {
         e.f("centre size (m)", &mut p.centre_size, 0.002..=0.15);
         e.color("centre", &mut p.centre_color);
         e.f("nod", &mut p.nod, 0.0..=2.2);
+    });
+    e.section("Tassels and hairs", |e| {
+        e.f("tassel length (m)", &mut p.tassels, 0.0..=0.2);
+        e.color("tassel", &mut p.tassel_color);
+        e.u("stinging hairs per joint", &mut p.hairs, 0..=12);
     });
 }
 
@@ -2142,11 +2240,11 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.f(
             "height (m)",
             &mut p.height,
-            0.3..=if bush { 4.0 } else { 20.0 },
+            0.1..=if bush { 4.0 } else { 20.0 },
         );
-        e.f("trunk radius (m)", &mut p.trunk_radius, 0.005..=0.8);
-        e.u("stems", &mut p.stems, 1..=14);
-        e.f("stem spread (°)", &mut p.stem_spread, 0.0..=70.0);
+        e.f("trunk radius (m)", &mut p.trunk_radius, 0.003..=0.8);
+        e.u("stems", &mut p.stems, 1..=20);
+        e.f("stem spread (°)", &mut p.stem_spread, 0.0..=85.0);
         e.u("branching levels", &mut p.levels, 1..=4);
         e.u("branches", &mut p.branches, 2..=14);
         e.f("bare trunk", &mut p.branch_start, 0.02..=0.8);
@@ -2169,19 +2267,38 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.pick("bark", &mut p.bark, &BarkStyle::ALL, BarkStyle::label);
         e.color("bark colour", &mut p.bark_color);
     });
+    e.section("Clipping", |e| {
+        let clip = &mut p.clip;
+        e.pick(
+            "clipped to",
+            &mut clip.shape,
+            &ClipShape::ALL,
+            ClipShape::label,
+        );
+        if !clip.on() {
+            return;
+        }
+        e.under(|e| {
+            e.f("length (m)", &mut clip.length, 0.5..=30.0);
+            e.f("width (m)", &mut clip.width, 0.2..=4.0);
+            e.f("batter", &mut clip.batter, 0.0..=0.8);
+            e.f("rounded edges", &mut clip.round, 0.0..=1.0);
+        });
+    });
     wood_controls(e, &mut p.wood);
     e.section("Leaves", |e| {
         e.check("leaves", &mut p.leaves);
         e.pick(
             "leaf shape",
             &mut p.leaf_shape,
-            &LeafShape::BROAD,
+            &LeafShape::LEAVES,
             LeafShape::label,
         );
         e.u("leaves per card", &mut p.leaf_spray, 1..=9);
         e.f("card size (m)", &mut p.leaf_size, 0.04..=1.2);
         e.f("density (per m)", &mut p.leaf_density, 1.0..=24.0);
         e.f("droop", &mut p.leaf_droop, 0.0..=2.0);
+        e.f("flutter", &mut p.leaf_flutter, 0.0..=4.0);
         e.color("leaf", &mut p.leaf_color);
         e.color("leaf edge", &mut p.leaf_accent);
         e.f("withered leaves", &mut p.withered, 0.0..=1.0);
@@ -2192,6 +2309,7 @@ fn woody_controls(e: &mut Editor, p: &mut WoodyParams, bush: bool) {
         e.f("size (m)", &mut p.flower_size, 0.01..=0.4);
         e.u("petals", &mut p.flower_petals, 3..=12);
         e.u("blossoms per head", &mut p.flower_head, 1..=40);
+        e.f("rim of large florets", &mut p.flower_rim, 0.0..=1.5);
         e.color("petal", &mut p.flower_color);
         e.color("centre", &mut p.flower_centre);
     });
@@ -2514,7 +2632,7 @@ fn attach_controls(e: &mut Editor, a: &mut Attach, rules: usize) {
             e.pick(
                 "leaf shape",
                 &mut leaf.shape,
-                &LeafShape::BROAD,
+                &LeafShape::LEAVES,
                 LeafShape::label,
             );
             e.u("leaves per card", &mut leaf.spray, 1..=9);
@@ -2675,6 +2793,24 @@ fn glow_controls(e: &mut Editor, glow: &mut PlantGlow, groups: &[GlowGroup]) {
     });
 }
 
+/// The season shown and how the plant goes through the year.
+fn season_controls(e: &mut Editor, seasons: &mut Seasons) {
+    e.section("Season", |e| {
+        e.pick("season", &mut seasons.season, &Season::ALL, Season::label);
+        e.pick(
+            "leaves over the year",
+            &mut seasons.habit,
+            &LeafHabit::ALL,
+            LeafHabit::label,
+        );
+        e.f("turned in autumn", &mut seasons.turned, 0.0..=1.0);
+        e.color("autumn leaves", &mut seasons.autumn);
+        e.color("autumn edges", &mut seasons.autumn_edge);
+        e.color("withered in winter", &mut seasons.winter);
+        e.check("fruit stays in winter", &mut seasons.fruit_stays);
+    });
+}
+
 /// Colour gradients, sheen, translucency and leaf shaping of each group of parts; only
 /// the groups the plant has are shown.
 fn look_controls(e: &mut Editor, look: &mut PlantLook, groups: &[GlowGroup]) {
@@ -2780,6 +2916,7 @@ fn plant_controls(ui: &mut egui::Ui, params: &mut PlantParams, groups: &[GlowGro
         PlantParams::Fern(p) => fern_controls(&mut editor, p),
         PlantParams::Recipe(p) => recipe_controls(&mut editor, p),
     }
+    season_controls(&mut editor, params.seasons_mut());
     look_controls(&mut editor, params.look_mut(), groups);
     glow_controls(&mut editor, params.glow_mut(), groups);
     editor.changed
@@ -2864,11 +3001,14 @@ fn controls(
     let groups: Vec<GlowGroup> = GlowGroup::ALL
         .into_iter()
         .filter(|group| {
+            // What the season took off is still the plant's: its controls stay.
             viewer.plant.as_ref().is_none_or(|plant| {
                 plant
                     .parts
                     .iter()
-                    .any(|part| GlowGroup::of(part.name) == Some(*group))
+                    .map(|part| part.name)
+                    .chain(plant.season_took.iter().copied())
+                    .any(|name| GlowGroup::of(name) == Some(*group))
             })
         })
         .collect();
@@ -2993,6 +3133,7 @@ fn controls(
                     voxels: viewer.voxels,
                     params_file: viewer.save_params,
                     collision: viewer.collision_options(),
+                    impostor: None,
                 };
                 viewer.message = match write_glb(plant, &path, &options) {
                     Ok(files) if files.len() > 1 => {
@@ -3116,12 +3257,13 @@ mod tests {
     /// find. The thorns' default, then 8 branch levels, was pulled to the slider's 3.
     #[test]
     fn controls_that_appear_change_nothing() {
-        let switches: [(&str, fn(&mut Organs)); 5] = [
-            ("thorns", |o| o.thorns.density = 5.0),
-            ("hairs", |o| o.fringe.density = 50.0),
-            ("beards", |o| o.beard.density = 1.0),
-            ("strands", |o| o.strands.count = 3),
-            ("twig ends", |o| o.tip.kind = OrganKind::Orb),
+        let switches: [(&str, fn(&mut WoodyParams)); 6] = [
+            ("thorns", |p| p.organs.thorns.density = 5.0),
+            ("hairs", |p| p.organs.fringe.density = 50.0),
+            ("beards", |p| p.organs.beard.density = 1.0),
+            ("strands", |p| p.organs.strands.count = 3),
+            ("twig ends", |p| p.organs.tip.kind = OrganKind::Orb),
+            ("clipping", |p| p.clip.shape = ClipShape::Hedge),
         ];
         let mut changed = Vec::new();
         for kind in [PlantKind::Tree, PlantKind::Bush] {
@@ -3129,7 +3271,7 @@ mod tests {
                 for (switch, on) in switches {
                     let mut before = kind.preset(index);
                     match &mut before {
-                        PlantParams::Tree(p) | PlantParams::Bush(p) => on(&mut p.organs),
+                        PlantParams::Tree(p) | PlantParams::Bush(p) => on(p),
                         _ => unreachable!(),
                     }
                     let mut after = before.clone();

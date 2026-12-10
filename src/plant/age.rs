@@ -364,6 +364,13 @@ fn set(ranges: &mut Vec<AgeRange>, with: AgeRange) {
     }
 }
 
+/// The largest leaf card a sapling tree grows, in metres. The terminal card of a twig
+/// hangs from the twig's pointed end by the middle of its foot, and the wind moves that
+/// middle off the point by about the square of the card's width: the horse chestnut's
+/// 0.24 m sapling card left its twig at age 0, wind 2.5. The older presets' sapling
+/// cards are at most 0.156 m (the Lantern tree), so this changes none of them.
+const SAPLING_CARD: f32 = 0.16;
+
 /// The organs a tree or bush carries, scaled to a young plant: what a sapling grows
 /// is `young` of their size, a twig end no longer than a fifth of the sapling (a lantern a third of a metre long on a sapling half a
 /// metre tall read as a lamp with a twig on it). Twig ends that are the twig itself
@@ -492,10 +499,11 @@ fn tree(p: &WoodyParams, name: &str) -> Vec<AgeRange> {
         late(range("dead", 0.0, p.dead.max(0.25)), 2.5),
         late(range("withered", 0.0, p.withered.max(0.25)), 3.0),
         // A sapling's leaves are smaller, and never longer than a fifth of it: the
-        // Glassleaf's metre-long leaves hid a sapling under a heap of three.
+        // Glassleaf's metre-long leaves hid a sapling under a heap of three. Nor is a
+        // card larger than `SAPLING_CARD`.
         range(
             "leaf_size",
-            (p.leaf_size * 0.3).min(h * 0.12 * 0.2),
+            (p.leaf_size * 0.3).min(h * 0.12 * 0.2).min(SAPLING_CARD),
             p.leaf_size,
         ),
         range("leaf_density", p.leaf_density * 0.8, p.leaf_density * 1.1),
@@ -604,6 +612,18 @@ fn bush(p: &WoodyParams, _name: &str) -> Vec<AgeRange> {
         ));
     }
     ranges.extend(organs(p, 0.5, p.height * 0.25));
+    if p.clip.on() {
+        // A hedge is planted as a row of young plants all at once, kept low and narrow
+        // while it thickens, then cut a little further out every year.
+        for path in ["stems", "stem_spread"] {
+            ranges.retain(|r| r.path != path);
+        }
+        set(
+            &mut ranges,
+            late(range("height", p.height * 0.35, p.height * 1.1), SLOWING),
+        );
+        ranges.push(range("clip.width", p.clip.width * 0.5, p.clip.width * 1.2));
+    }
     ranges
 }
 

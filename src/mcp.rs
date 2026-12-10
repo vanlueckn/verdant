@@ -18,7 +18,7 @@ use std::{
 
 use serde_json::{Value, json};
 use verdant::{
-    plant::{PlantKind, PlantParams, PlantSpec, RecipeParams},
+    plant::{PlantKind, PlantParams, PlantSpec, RecipeParams, Season},
     rng::Rng,
 };
 
@@ -148,6 +148,14 @@ fn tools() -> Value {
             "description": "Trees, bushes, conifers and palms: 0 a sapling, 1 a very \
                             old plant. A preset is the plant at 0.7; its growth.ranges say \
                             what changes.",
+        },
+        "season": {
+            "type": "string",
+            "enum": ["summer", "autumn", "winter"],
+            "description": "The time of year: summer is the plant as it grows, autumn \
+                            turns the leaves and ends the blossoms, winter leaves deciduous plants bare and \
+                            herbs withered. Only colours change and parts go; what stays \
+                            is the same mesh in every season.",
         },
         "params": {
             "type": "object",
@@ -280,6 +288,9 @@ fn tools() -> Value {
                 "collision": { "type": "boolean", "description": "Add collision shapes: capsules along the trunk and limbs (KHR_implicit_shapes, KHR_physics_rigid_bodies)" },
                 "collision_leaves": { "type": "boolean", "description": "Add spheres over the foliage as well; implies collision" },
                 "collision_thinnest": { "type": "number", "description": "The thinnest limb, by radius in metres, that gets capsules (0.04); implies collision" },
+                "impostor": { "type": "boolean", "description": "Add an octahedral impostor as the last level: one quad and an atlas of pictures from over the upper half of the sky, which a renderer turns to the eye" },
+                "impostor_frames": { "type": "integer", "minimum": 2, "maximum": 32, "description": "Pictures along each side of the impostor's atlas (12); implies impostor" },
+                "impostor_size": { "type": "integer", "minimum": 16, "maximum": 512, "description": "Width of one picture of the impostor, pixels (128); implies impostor" },
             }),
         ),
     ])
@@ -370,7 +381,13 @@ fn call(name: &str, arguments: &Value) -> Result<Vec<Value>, String> {
             ];
             numbers(
                 arguments,
-                &["lods", "texture_size", "collision_thinnest"],
+                &[
+                    "lods",
+                    "texture_size",
+                    "collision_thinnest",
+                    "impostor_frames",
+                    "impostor_size",
+                ],
                 &mut command,
             )?;
             switches(
@@ -383,6 +400,7 @@ fn call(name: &str, arguments: &Value) -> Result<Vec<Value>, String> {
                     "save_params",
                     "collision",
                     "collision_leaves",
+                    "impostor",
                 ],
                 &mut command,
             )?;
@@ -539,6 +557,14 @@ fn plant(arguments: &Value) -> Result<PlantSpec, String> {
             }
         }
         other => return Err(format!("age: {other} is not a number")),
+    }
+    match &arguments["season"] {
+        Value::Null => {}
+        Value::String(name) => {
+            spec.params.seasons_mut().season = Season::from_slug(name)
+                .ok_or(format!("season: '{name}' is not summer, autumn or winter"))?;
+        }
+        other => return Err(format!("season: {other} is not a name")),
     }
     match &arguments["changes"] {
         Value::Null => Ok(spec),

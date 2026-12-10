@@ -21,8 +21,8 @@ use bevy::math::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Builder, GRAVITY, Glow, GlowPlace, LEAF_KG_PER_M2, PlantGlow, PlantLook, Pulse, WindResponse,
-    Wood, add_bark, bark_material, detailed, leaf_material,
+    Builder, GRAVITY, Glow, GlowPlace, LEAF_KG_PER_M2, PlantGlow, PlantLook, Pulse, Seasons,
+    WindResponse, Wood, add_bark, bark_material, detailed, leaf_material,
     organs::{self, Beard, Flesh, Fringe, OrganKind, Organs, Strands, Thorns, TipOrgan},
     woody::{
         FURTHEST, LEAF_COVER, LEAF_DRAG, LEAF_SWING, Load, WIND_HZ, WIND_PRESSURE, WOOD_DRAG,
@@ -91,6 +91,10 @@ pub struct RecipeParams {
     pub glow: PlantGlow,
     /// Colour gradients, iridescence, translucency and leaf shaping; plain unless set.
     pub look: PlantLook,
+    /// The season it is shown in and how it goes through the year: summer, the
+    /// plant as it grows, unless set.
+    #[serde(default)]
+    pub seasons: Seasons,
 }
 
 impl Default for RecipeParams {
@@ -103,6 +107,7 @@ impl Default for RecipeParams {
             rules: vec![AxisRule::default()],
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
         }
     }
 }
@@ -1326,6 +1331,7 @@ impl RecipeParams {
             rules,
             glow: PlantGlow::default(),
             look: PlantLook::default(),
+            seasons: Seasons::default(),
         }
     }
 }
@@ -1555,6 +1561,7 @@ impl RecipeParams {
                     },
                 ],
                 look: PlantLook::default(),
+                seasons: Seasons::default(),
                 ..Self::default()
             },
             // Giant rose trunk: a thick thorny trunk with a few limbs, each ending in a
