@@ -233,11 +233,17 @@ struct Source {
 enum Seasonal {
     /// It shows as in summer.
     Same,
-    /// It shows with this picture.
-    Picture(Arc<TextureData>),
+    /// It shows with this picture, whose main colour has this luminance (linear): a
+    /// gradient's light is measured against it, as against the summer colour's.
+    Picture(Arc<TextureData>, f32),
     /// The season took it off: it gives no colour. A cell of nothing but such parts
     /// takes the colour of the bark it holds, or the bark of the plant.
     Gone,
+}
+
+/// The luminance of a linear colour, as the gradient's light measures it.
+fn luminance(c: [f32; 3]) -> f32 {
+    0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]
 }
 
 /// The bark drawn beside the voxels, a triangle at a time with its wind.
@@ -424,7 +430,10 @@ pub(crate) fn plan(
     for part in &parts {
         let look = spec.params.look().of(part.name);
         let season = match seasons.change(spec.kind(), part.name, &part.material.texture) {
-            Change::Paint(texture) => Seasonal::Picture(picture(&texture, look.paint(&texture))),
+            Change::Paint(texture) => Seasonal::Picture(
+                picture(&texture, look.paint(&texture)),
+                luminance(linear3(texture.main_color())),
+            ),
             // A bare tree's voxels stand for its twigs: the bark in them gives their
             // colour, the leaves that fell none.
             Change::Drop => Seasonal::Gone,
@@ -433,11 +442,10 @@ pub(crate) fn plan(
         let paint = look.paint(&part.material.texture);
         let image = picture(&part.material.texture, paint);
         let gradient = look.gradient.is_on().then(|| {
-            let own = linear3(part.material.texture.main_color());
             (
                 linear3(look.gradient.color),
                 look.gradient.amount.clamp(0.0, 1.0),
-                0.3 * own[0] + 0.55 * own[1] + 0.15 * own[2],
+                luminance(linear3(part.material.texture.main_color())),
             )
         });
         sources.push(Source {
@@ -583,10 +591,13 @@ fn voxelize(
                     if source.image.masked && texel[3] < 128 {
                         return;
                     }
-                    let shade = |texel: [u8; 4]| {
+                    // `own` is the luminance of the main colour of the picture the
+                    // texel comes from: the summer one, or the season's. The gradient's
+                    // light is the texel against it, as the cards' bake measures it.
+                    let shade = |texel: [u8; 4], own: f32| {
                         let mut rgb =
                             [texel[0], texel[1], texel[2]].map(|c| linear(c as f32 / 255.0));
-                        if let Some((colour, amount, own)) = source.gradient {
+                        if let Some((colour, amount, _)) = source.gradient {
                             let k = (tint[0] * w[0] + tint[1] * w[1] + tint[2] * w[2])
                                 .clamp(0.0, 1.0)
                                 * amount;
@@ -599,13 +610,14 @@ fn voxelize(
                         }
                         rgb
                     };
-                    let rgb = shade(texel);
+                    let summer = source.gradient.map_or(0.0, |g| g.2);
+                    let rgb = shade(texel, summer);
                     let turned = match &source.season {
                         Seasonal::Same => Some(rgb),
-                        Seasonal::Picture(image) => Some(shade(sample(
-                            image,
-                            uv[0] * w[0] + uv[1] * w[1] + uv[2] * w[2],
-                        ))),
+                        Seasonal::Picture(image, own) => Some(shade(
+                            sample(image, uv[0] * w[0] + uv[1] * w[1] + uv[2] * w[2]),
+                            *own,
+                        )),
                         Seasonal::Gone => None,
                     };
                     let fill = grid.entry(cell_of(at)).or_default();
