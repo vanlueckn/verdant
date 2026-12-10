@@ -546,12 +546,20 @@ above, not two crossed cards.
   reaches the place past the crown (the same canopy as `--crown-shade`). A leaf seen
   from behind gives its normal turned to the eye. Around the plant every picture is
   filled out with the colours at its edge, so filtering doesn't darken the outline.
+- The depth map (one grey channel, linear) holds how far the plant stands out of each
+  picture's plane towards the eye: `0.5 + distance / (2 · radius)`. A renderer that
+  looks each of its three pictures up where the view ray meets the plant, not the
+  plane, sees them line up as it turns around the plant instead of blurring into
+  each other.
 - In the file it is a part with the material `octahedral_impostor` (alpha mask,
   double-sided) whose `extras.verdant.octahedral_impostor` gives `layout`
   (`"hemi-octahedral"`), `frames`, `frame_size`, `center` and `radius` of the
-  pictured sphere. The quad is a square through `center`, facing +z, as wide as the
-  sphere; its node ends in `_LOD<n>` like the others. A viewer that knows nothing of
-  impostors draws a flat square with the atlas on it.
+  pictured sphere. The depth map sits in the material's `occlusionTexture`, the slot
+  renderers load as linear data (an impostor has no occlusion of its own), and
+  `"depth"` in the same extras names it. The quad is a square through `center`,
+  facing +z, as wide as the sphere; its node ends in `_LOD<n>` like the others. A
+  viewer that knows nothing of impostors draws a flat square with the atlas on it,
+  darkened a little by the depth map taken for ambient occlusion.
 - With `--seasons` each season gets its own atlas, all framing the summer plant, so
   the quad stays one mesh in the shared buffer. The sky light is each season's own: a
   bare winter tree is lit inside, as its near levels are.

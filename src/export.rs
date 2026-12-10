@@ -37,9 +37,11 @@
 //! +z through the middle of the plant, with the material `octahedral_impostor`. Its
 //! colour texture is the atlas of pictures, its `normalTexture` the normals in the
 //! plant's own frame (not a tangent-space map) with the sky light past the crown in
-//! alpha, and the material's `extras.verdant.octahedral_impostor` says how the atlas is
-//! laid out. Only a renderer that turns the quad to the camera and picks the pictures
-//! draws it right; any other shows the whole atlas on a square.
+//! alpha, its `occlusionTexture` — a slot renderers load as linear data — how far the
+//! plant stands out of each picture's plane towards the camera
+//! ([`impostor::encode_depth`]), and the material's `extras.verdant.octahedral_impostor`
+//! says how the atlas is laid out. Only a renderer that turns the quad to the camera
+//! and picks the pictures draws it right; any other shows the whole atlas on a square.
 
 use std::{
     io,
@@ -182,9 +184,14 @@ fn linear(value: f32) -> f32 {
 }
 
 fn png(rgba: &[u8], size: u32) -> io::Result<Vec<u8>> {
+    png_of(rgba, size, ExtendedColorType::Rgba8)
+}
+
+/// A square picture of `size` as PNG bytes, its pixels laid out as `colour` says.
+fn png_of(pixels: &[u8], size: u32, colour: ExtendedColorType) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
     PngEncoder::new(&mut out)
-        .write_image(rgba, size, size, ExtendedColorType::Rgba8)
+        .write_image(pixels, size, size, colour)
         .map_err(io::Error::other)?;
     Ok(out)
 }
@@ -583,18 +590,19 @@ fn gltf(
             "magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071
         }));
         let sampler = samplers.len() - 1;
-        let mut add = |pixels: &[u8], suffix: &str| -> io::Result<usize> {
+        let mut add = |pixels: &[u8], colour, suffix: &str| -> io::Result<usize> {
             images.push(picture(
                 doc,
                 files.as_deref_mut(),
-                &png(pixels, size)?,
+                &png_of(pixels, size, colour)?,
                 format!("{}_{suffix}", impostor::MATERIAL),
             )?);
             textures.push(json!({ "sampler": sampler, "source": images.len() - 1 }));
             Ok(textures.len() - 1)
         };
-        let color = add(&bake.albedo, "color")?;
-        let normal = add(&bake.normal, "normal")?;
+        let color = add(&bake.albedo, ExtendedColorType::Rgba8, "color")?;
+        let normal = add(&bake.normal, ExtendedColorType::Rgba8, "normal")?;
+        let depth = add(&bake.depth, ExtendedColorType::L8, "depth")?;
         materials.push(json!({
             "name": impostor::MATERIAL,
             "pbrMetallicRoughness": {
@@ -603,6 +611,8 @@ fn gltf(
                 "roughnessFactor": 0.8,
             },
             "normalTexture": { "index": normal },
+            // The slot a renderer loads as linear data; an impostor has no occlusion.
+            "occlusionTexture": { "index": depth },
             "alphaMode": "MASK",
             "alphaCutoff": 0.5,
             "doubleSided": true,
@@ -613,6 +623,7 @@ fn gltf(
                 "center": bake.bounds.center.to_array(),
                 "radius": bake.bounds.radius,
                 "normal": "object space, alpha the sky light past the crown",
+                "depth": "occlusionTexture, red: 0.5 + distance towards the camera from the picture's plane / (2 · radius)",
             } } },
         }));
         let material = materials.len() - 1;

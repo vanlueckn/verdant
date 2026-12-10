@@ -856,11 +856,12 @@ writes no collision nodes or extensions unless `ExportOptions::collision` is set
 without `--impostor` is what it was, and no plant or hash changes; nothing in the
 growers knows of it).
 
-- **The layout is a contract.** `encode`, `decode`, `direction`, `basis` and
-  `frames_around` are written again in WGSL by the renderer that draws the impostor
-  (Connected Rails, `crates/world-render/src/octahedral.wesl`). Change one, change
-  both: the atlas then still loads and shows the wrong picture, which no test here
-  sees. The unit tests in `impostor.rs` hold the round trip, the corner pictures and
+- **The layout is a contract.** `encode`, `decode`, `direction`, `basis`,
+  `frames_around` and the depth's `encode_depth` / `decode_depth` are written again in
+  WGSL by the renderer that draws the impostor (Connected Rails,
+  `crates/world-render/src/octahedral.wesl`), and it finds the depth map by the
+  extras' `"depth"` text starting with `occlusionTexture`. Change one, change both:
+  the atlas then still loads and shows the wrong picture, which no test here sees. The unit tests in `impostor.rs` hold the round trip, the corner pictures and
   the three-frame weights.
 - **Bounds from the full summer plant.** `Bounds::of` is the box's middle and the
   furthest vertex from it; `Bounds::framed` grows it so the plant keeps a sixteenth
@@ -880,6 +881,14 @@ growers knows of it).
 - **Edges are filled out** (`spread`: eight rings of the nearest covered colour, then
   the picture's mean), so that filtering and mip levels do not pull the black of
   empty texels into the outline.
+- **Depth for parallax.** `picture` keeps the mean distance of each pixel's covered
+  samples from the picture's plane towards the eye (`encode_depth`: `0.5 + d / 2r`,
+  one byte), `spread` fills it out like the colours. `export` writes it as a grey PNG
+  in the material's `occlusionTexture`, not in extras, so a glTF loader takes it as
+  linear data. A renderer that walks the view ray to that depth sees neighbouring
+  pictures show a leaf in one place; `impostor_depth_lines_up_neighbouring_pictures`
+  holds that (about 0.73 of the crown lands on the crown in the next picture with the
+  depth, 0.55 on the plane alone).
 - **Sky light in the normal map's alpha** comes from `light::Canopy` over the thin
   parts, as crown shade does; the renderer darkens the ambient light by it, standing
   in for the self-shading the near levels get from their own leaves. It is each
@@ -895,12 +904,14 @@ growers knows of it).
   since alpha is coverage (a cut at 0.5 would drop the open parts of a crown and
   double the overlap of three blended pictures); look each picture up where the view
   ray meets that picture's plane, so pictures taken a few degrees apart show the
-  plant in one place; and keep its culling box at the sphere, not at the flat square.
-  Connected Rails does all four; seen there from 40 m the impostor shows its
+  plant in one place (and, with the depth map, where the ray meets the plant); and
+  keep its culling box at the sphere, not at the flat square. Connected Rails does
+  all four; seen there from 40 m the impostor shows its
   dithering, from 240 m (where a 24 m beech hands over) a wood of them reads as a
   wood, in summer, autumn and winter.
-- **Size.** 12 × 128 makes a 1536² atlas per map and season. The Connected Rails
-  vegetation import uses 10 × 96 (960², 1.2 MB a map in BC7). Verdant's card levels
+- **Size.** 12 × 128 makes a 1536² atlas per map and season, colour and normal at
+  four bytes a texel, the depth map at one. The Connected Rails vegetation import
+  uses 10 × 128 (1280², colour and normal in BC7, the depth in BC4 at half that). Verdant's card levels
   carry a 2048² atlas per level and season, about five times that, so that import
   draws no cards: the impostor takes over where they would.
 

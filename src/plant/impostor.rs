@@ -11,12 +11,19 @@
 //! next. Each picture is an orthographic view of the plant's bounding sphere
 //! ([`Bounds`]), square on to its direction, with the plane's axes from [`basis`].
 //!
-//! Two pictures per direction: the colour (sRGB, alpha the share of the pixel the plant
-//! covers, never cut, so a far crown lets through as much sky as the near one), and
-//! the normal in the plant's own frame (`rgb = n · 0.5 + 0.5`), whose alpha is the
+//! Three pictures per direction. The colour (sRGB, alpha the share of the pixel the
+//! plant covers, never cut, so a far crown lets through as much sky as the near one),
+//! and the normal in the plant's own frame (`rgb = n · 0.5 + 0.5`), whose alpha is the
 //! share of the sky's light that reaches the place past the crown (the canopy model
 //! of [`light`](super::light)): a far crown is lit by the engine as the plant would
 //! be, and its inside is as dark as the near crown's.
+//!
+//! The third, one channel, holds how far the plant stands out of the picture's
+//! plane towards the camera ([`encode_depth`]). Three pictures taken some degrees
+//! apart show a branch at the front of the crown in three places, a picture's plane
+//! being the middle of the crown: looked up on that plane they cross-fade into a
+//! ghost of it. Shifted by its depth, as a relief is, each shows the branch where the
+//! ray to the camera meets it, and the three agree.
 //!
 //! The bake draws no random numbers and reads only the finished plant.
 
@@ -206,6 +213,19 @@ pub fn frames_around(frames: u32, dir: Vec3) -> [((u32, u32), f32); 3] {
     }
 }
 
+/// The byte that stands for `distance` towards the camera from a picture's plane, in
+/// pictures of a sphere of `radius`: `0.5 + distance / (2 · radius)`, so 0 is the far
+/// side of the sphere, 255 its near side and 128 the plane through its centre, to
+/// half a step (127.5 is the plane itself).
+pub fn encode_depth(distance: f32, radius: f32) -> u8 {
+    ((distance / radius * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+/// The distance towards the camera a byte of the depth picture stands for.
+pub fn decode_depth(byte: u8, radius: f32) -> f32 {
+    (byte as f32 / 255.0 * 2.0 - 1.0) * radius
+}
+
 /// The baked atlas of a plant.
 #[derive(Clone, Debug)]
 pub struct Octahedral {
@@ -215,6 +235,9 @@ pub struct Octahedral {
     pub albedo: Vec<u8>,
     /// RGBA, the same size: the normal in the plant's frame and the sky light.
     pub normal: Vec<u8>,
+    /// One byte a pixel, the same size: how far the plant stands out of the picture's
+    /// plane towards the camera ([`encode_depth`]), the mean of what the pixel covers.
+    pub depth: Vec<u8>,
 }
 
 impl Octahedral {
@@ -324,6 +347,7 @@ pub fn bake(plant: &Plant, bounds: Bounds, options: ImpostorOptions) -> Octahedr
     let f = options.frame_size as usize;
     let mut albedo = vec![0u8; size * size * 4];
     let mut normal = vec![0u8; size * size * 4];
+    let mut depth = vec![0u8; size * size];
     for ((i, j), picture) in pictures {
         for y in 0..f {
             let row = (j as usize * f + y) * size + i as usize * f;
@@ -331,6 +355,7 @@ pub fn bake(plant: &Plant, bounds: Bounds, options: ImpostorOptions) -> Octahedr
                 .copy_from_slice(&picture.albedo[y * f * 4..(y + 1) * f * 4]);
             normal[row * 4..(row + f) * 4]
                 .copy_from_slice(&picture.normal[y * f * 4..(y + 1) * f * 4]);
+            depth[row..row + f].copy_from_slice(&picture.depth[y * f..(y + 1) * f]);
         }
     }
     Octahedral {
@@ -338,6 +363,7 @@ pub fn bake(plant: &Plant, bounds: Bounds, options: ImpostorOptions) -> Octahedr
         bounds,
         albedo,
         normal,
+        depth,
     }
 }
 
@@ -429,6 +455,7 @@ fn triangles(plant: &Plant) -> (Vec<Source>, Vec<Tri>) {
 struct Picture {
     albedo: Vec<u8>,
     normal: Vec<u8>,
+    depth: Vec<u8>,
 }
 
 /// The plant seen from `dir`, orthographically, framing `bounds`.
@@ -519,11 +546,13 @@ fn picture(
     // Down to the pixels: alpha is the share of samples covered.
     let mut albedo = vec![0u8; size * size * 4];
     let mut normals = vec![0u8; size * size * 4];
+    let mut depths = vec![0u8; size * size];
     let mut filled = vec![false; size * size];
     let all = (SAMPLES * SAMPLES) as u32;
     for y in 0..size {
         for x in 0..size {
             let (mut sum, mut nsum, mut lsum, mut count) = ([0u32; 3], Vec3::ZERO, 0.0f32, 0u32);
+            let mut zsum = 0.0f32;
             for sy in 0..SAMPLES {
                 for sx in 0..SAMPLES {
                     let at = (y * SAMPLES + sy) * w + x * SAMPLES + sx;
@@ -533,6 +562,7 @@ fn picture(
                         }
                         nsum += normal[at];
                         lsum += sky[at];
+                        zsum += depth[at];
                         count += 1;
                     }
                 }
@@ -550,21 +580,38 @@ fn picture(
                 normals[i * 4 + k] = ((n[k] * 0.5 + 0.5) * 255.0 + 0.5) as u8;
             }
             normals[i * 4 + 3] = ((lsum / count as f32).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            depths[i] = encode_depth(zsum / count as f32, bounds.radius);
             filled[i] = true;
         }
     }
-    spread(&mut albedo, &mut normals, &mut filled, size, dir);
+    spread(
+        &mut albedo,
+        &mut normals,
+        &mut depths,
+        &mut filled,
+        size,
+        dir,
+    );
     Picture {
         albedo,
         normal: normals,
+        depth: depths,
     }
 }
 
-/// Fills the empty pixels of a picture with the colour, normal and light of the
-/// covered ones nearby, leaving alpha at nothing, so that filtering and smaller mip
-/// levels don't darken the plant's edge or turn its normals. What is still empty
-/// after a few rings takes the picture's mean.
-fn spread(albedo: &mut [u8], normals: &mut [u8], filled: &mut [bool], size: usize, dir: Vec3) {
+/// Fills the empty pixels of a picture with the colour, normal, light and depth of
+/// the covered ones nearby, leaving alpha at nothing, so that filtering and smaller
+/// mip levels don't darken the plant's edge, turn its normals or pull its edge back
+/// to the far side of the sphere. What is still empty after a few rings takes the
+/// picture's mean.
+fn spread(
+    albedo: &mut [u8],
+    normals: &mut [u8],
+    depths: &mut [u8],
+    filled: &mut [bool],
+    size: usize,
+    dir: Vec3,
+) {
     for _ in 0..8 {
         let before = filled.to_vec();
         for y in 0..size {
@@ -573,7 +620,7 @@ fn spread(albedo: &mut [u8], normals: &mut [u8], filled: &mut [bool], size: usiz
                 if before[i] {
                     continue;
                 }
-                let (mut a, mut n, mut count) = ([0u32; 3], [0u32; 4], 0u32);
+                let (mut a, mut n, mut z, mut count) = ([0u32; 3], [0u32; 4], 0u32, 0u32);
                 for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
                     let (nx, ny) = (x as i32 + dx, y as i32 + dy);
                     if nx < 0 || ny < 0 || nx >= size as i32 || ny >= size as i32 {
@@ -587,6 +634,7 @@ fn spread(albedo: &mut [u8], normals: &mut [u8], filled: &mut [bool], size: usiz
                         for k in 0..4 {
                             n[k] += normals[j * 4 + k] as u32;
                         }
+                        z += depths[j] as u32;
                         count += 1;
                     }
                 }
@@ -598,13 +646,14 @@ fn spread(albedo: &mut [u8], normals: &mut [u8], filled: &mut [bool], size: usiz
                     for k in 0..4 {
                         normals[i * 4 + k] = ((n[k] + half) / count) as u8;
                     }
+                    depths[i] = ((z + half) / count) as u8;
                     filled[i] = true;
                 }
             }
         }
     }
     let covered: Vec<usize> = (0..size * size).filter(|&i| filled[i]).collect();
-    let (mut a, mut n) = ([0u64; 3], [0u64; 4]);
+    let (mut a, mut n, mut z) = ([0u64; 3], [0u64; 4], 0u64);
     for &i in &covered {
         for k in 0..3 {
             a[k] += albedo[i * 4 + k] as u64;
@@ -612,6 +661,7 @@ fn spread(albedo: &mut [u8], normals: &mut [u8], filled: &mut [bool], size: usiz
         for k in 0..4 {
             n[k] += normals[i * 4 + k] as u64;
         }
+        z += depths[i] as u64;
     }
     let count = covered.len().max(1) as u64;
     let facing = dir * 0.5 + Vec3::splat(0.5);
@@ -622,6 +672,12 @@ fn spread(albedo: &mut [u8], normals: &mut [u8], filled: &mut [bool], size: usiz
         for k in 0..3 {
             albedo[i * 4 + k] = (a[k] / count) as u8;
         }
+        // An empty picture stands in the plane.
+        depths[i] = if covered.is_empty() {
+            encode_depth(0.0, 1.0)
+        } else {
+            (z / count) as u8
+        };
         if covered.is_empty() {
             for k in 0..3 {
                 normals[i * 4 + k] = (facing[k] * 255.0 + 0.5) as u8;
