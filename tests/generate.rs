@@ -3347,9 +3347,17 @@ fn glb_holds_an_octahedral_impostor_as_its_last_level() {
     assert_eq!(layout["layout"], "hemi-octahedral");
     assert_eq!(layout["frames"], 4);
     assert!(layout["radius"].as_f64().unwrap() > 0.0);
-    // Both maps are there: the pictures and the normals.
+    // All three maps are there: the pictures, the normals and the depth, in the slot
+    // a renderer loads as linear data.
     assert!(material["pbrMetallicRoughness"]["baseColorTexture"].is_object());
     assert!(material["normalTexture"].is_object());
+    assert!(material["occlusionTexture"].is_object());
+    assert!(
+        layout["depth"]
+            .as_str()
+            .unwrap()
+            .starts_with("occlusionTexture")
+    );
     // The level list in the extras names the impostor last.
     let lods = json["nodes"][0]["extras"]["verdant"]["lods"]
         .as_array()
@@ -3379,6 +3387,85 @@ fn glb_holds_an_octahedral_impostor_as_its_last_level() {
         with[last] > without[last] && with[last] < without[last - 1],
         "{with:?}"
     );
+}
+
+/// The depth picture places what each picture shows. A pixel of one picture moved out
+/// of its plane by its depth lands on the plant (on a pixel it covers more than half
+/// of) in the picture next to it far more often than the same pixel left in the plane
+/// — which is all a renderer looking the pictures up on their planes alone could
+/// blend — and mostly on the depth it brought.
+#[test]
+fn impostor_depth_lines_up_neighbouring_pictures() {
+    use bevy::math::Vec3;
+    use verdant::plant::impostor::{self, Bounds, ImpostorOptions};
+    let plant = generate(&PlantSpec::preset(PlantKind::Tree, 0, 1));
+    let options = ImpostorOptions {
+        frames: 8,
+        frame_size: 64,
+    };
+    let bounds = Bounds::framed(&plant, &options);
+    let bake = impostor::bake(&plant, bounds, options);
+    let (f, size) = (64usize, bake.size() as usize);
+    let pixel =
+        |i: u32, j: u32, x: usize, y: usize| (j as usize * f + y) * size + i as usize * f + x;
+    // Where a point of the plant's frame falls in picture (i, j), if inside it.
+    let project = |i: u32, j: u32, p: Vec3| -> Option<(usize, usize)> {
+        let (right, up) = impostor::basis(impostor::direction(8, i, j));
+        let q = p - bounds.center;
+        let x = (q.dot(right) / bounds.radius * 0.5 + 0.5) * f as f32;
+        let y = (0.5 - q.dot(up) / bounds.radius * 0.5) * f as f32;
+        (x >= 0.0 && y >= 0.0 && x < f as f32 && y < f as f32).then_some((x as usize, y as usize))
+    };
+    // Two pictures side by side along the horizon, about 16° apart.
+    let (a, b) = ((0u32, 3u32), (0u32, 4u32));
+    let dir_a = impostor::direction(8, a.0, a.1);
+    let (right, up) = impostor::basis(dir_a);
+    let (mut opaque, mut moved, mut flat, mut agree) = (0, 0, 0, 0);
+    for y in 0..f {
+        for x in 0..f {
+            let at = pixel(a.0, a.1, x, y);
+            // Pixels the plant covers more than half of.
+            if bake.albedo[at * 4 + 3] < 128 {
+                continue;
+            }
+            opaque += 1;
+            let u = ((x as f32 + 0.5) / f as f32 * 2.0 - 1.0) * bounds.radius;
+            let v = (1.0 - (y as f32 + 0.5) / f as f32 * 2.0) * bounds.radius;
+            let h = impostor::decode_depth(bake.depth[at], bounds.radius);
+            let on_plane = bounds.center + right * u + up * v;
+            let covered = |p: Vec3| {
+                project(b.0, b.1, p)
+                    .map(|(x, y)| pixel(b.0, b.1, x, y))
+                    .filter(|&at| bake.albedo[at * 4 + 3] >= 128)
+            };
+            if let Some(there) = covered(on_plane + dir_a * h) {
+                moved += 1;
+                let dir_b = impostor::direction(8, b.0, b.1);
+                let h_b = impostor::decode_depth(bake.depth[there], bounds.radius);
+                if ((on_plane + dir_a * h - bounds.center).dot(dir_b) - h_b).abs()
+                    < 0.1 * bounds.radius
+                {
+                    agree += 1;
+                }
+            }
+            if covered(on_plane).is_some() {
+                flat += 1;
+            }
+        }
+    }
+    assert!(opaque > 200, "{opaque} opaque pixels");
+    let (moved, flat, agree) = (
+        moved as f32 / opaque as f32,
+        flat as f32 / opaque as f32,
+        agree as f32 / opaque as f32,
+    );
+    // Measured: 0.73 of the pixels land on the plant moved, 0.55 left in the plane, and
+    // 0.52 bring the depth they land on.
+    assert!(
+        moved > 0.6 && moved > flat + 0.1,
+        "moved {moved}, in the plane {flat}"
+    );
+    assert!(agree > 0.4, "depth agrees for {agree}");
 }
 
 /// A recipe file written by hand: what it leaves out keeps its default, and a rule may
